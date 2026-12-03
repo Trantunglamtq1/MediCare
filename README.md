@@ -24,7 +24,7 @@ MediCare/
 | `backend/` | Mã nguồn API và xử lý nghiệp vụ |
 | `web/` | Mã nguồn giao diện web |
 | `database/` | Schema, migration và dữ liệu mẫu |
-| `docs/` | Tài liệu dự án |
+| `docs/` | Tài liệu local, không theo dõi bằng Git |
 | `.github/workflows/` | Cấu hình GitHub Actions |
 
 Các thư mục hiện chứa `.gitkeep` để Git lưu lại cấu trúc ban đầu. Có thể xóa tệp này khi thêm nội dung thực tế.
@@ -37,8 +37,8 @@ Android/web truy cập qua API. Chưa triển khai mã ứng dụng hoặc cấu
 
 ## Database SQLite
 
-Xem [hướng dẫn database](database/README.md), [thiết kế và ERD](docs/database/design.md)
-và [từ điển dữ liệu](docs/database/data-dictionary.md).
+Xem [hướng dẫn database](database/README.md). Thiết kế, ERD và từ điển dữ liệu
+nằm trong `docs/database/` trên máy làm việc, không được đưa lên GitHub.
 
 ```powershell
 python database/manage.py init
@@ -50,13 +50,15 @@ Cần Python 3.10+ với SQLite 3.37+; không cần thư viện ngoài. Các t�
 `database/data/` và không được commit. Backend được định hướng Java/Spring Boot,
 Hibernate/JPA và Flyway theo Clean Architecture. Công nghệ giao diện sẽ được chốt ở bước tương ứng.
 
-## Checklist API và kiến trúc
+## Tài liệu và cấu hình phát triển local
 
-Theo dõi [checklist chức năng/API](docs/api/feature-checklist.md) và
-[Clean Architecture, SOLID, design patterns](docs/architecture/clean-architecture.md).
-Phạm vi mới bỏ quản lý hồ sơ người thân, vẫn giữ tài khoản bệnh nhân, bệnh án và đơn thuốc.
-Mỗi chức năng làm trên một nhánh riêng, test và push xong trước khi chuyển sang chức năng kế tiếp.
-Các pattern dự kiến và thực tế phải được thông báo kèm lý do, lớp áp dụng và kiểm thử.
+`docs/` chứa đặc tả, kế hoạch, checklist, nghiệp vụ, thiết kế và báo cáo chỉ lưu local.
+Các feature artifact nằm tại `docs/specs/`; checklist API và kiến trúc nằm trong
+`docs/api/` và `docs/architecture/`. Không dùng `git add -f` để đưa các tài liệu này lên GitHub.
+
+`.agents/`, `.specify/` và `.cache/` là công cụ/trạng thái phát triển local, cũng được Git bỏ qua.
+Các README hướng dẫn chạy, mã ứng dụng, migration SQL, kiểm thử và cấu hình build vẫn được version.
+Một checkout mới cần thiết lập công cụ và nhận tài liệu local riêng nếu cần tiếp tục workflow phát triển.
 
 ## Làm việc với dự án
 

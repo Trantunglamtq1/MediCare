@@ -8,8 +8,8 @@ Database dùng chung do backend quản lý. Android và web đọc/ghi qua API.
   khóa ngoại, index và trigger kiểm tra nghiệp vụ.
 - [Migration v2 — bảo vệ lịch sử](migrations/002_history_guards.sql): giữ định danh bác sĩ,
   đơn thuốc/đơn vị tồn kho và giới hạn chi tiết hóa đơn khi chuyển dòng.
-- [Thiết kế và ERD](../docs/database/design.md).
-- [Từ điển dữ liệu](../docs/database/data-dictionary.md).
+- Thiết kế/ERD local: `docs/database/design.md` ở thư mục gốc dự án.
+- Từ điển dữ liệu local: `docs/database/data-dictionary.md` ở thư mục gốc dự án.
 - [Dữ liệu giả lập](seeds/demo.sql): tài khoản disabled, không có mật khẩu đăng nhập thật.
 - `manage.py`: khởi tạo/migrate, demo và kiểm tra; thêm bảng kỹ thuật schema_migrations.
 
@@ -56,3 +56,6 @@ Migration không tự thiết lập các PRAGMA kết nối; sử dụng manage.
 - Journal mặc định DELETE. Mọi kết nối ứng dụng phải bật khóa ngoại và recursive triggers.
 - Không sửa migration cũ sau khi đã áp dụng; thêm migration mới với số thứ tự liên tục.
 - Tệp này là thiết kế/schema, chưa triển khai API, phân quyền thực thi hoặc gửi nhắc thuốc.
+
+Tài liệu phân tích và nghiệp vụ trong `docs/` chỉ lưu trên máy và được Git bỏ qua;
+README này, migration, seed giả lập và script kiểm thử được giữ cùng mã nguồn để có thể chạy lại.
