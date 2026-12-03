@@ -47,7 +47,16 @@ python -m unittest discover -s database/tests -v
 ```
 
 Cần Python 3.10+ với SQLite 3.37+; không cần thư viện ngoài. Các tệp database nằm trong
-`database/data/` và không được commit. Công nghệ backend và giao diện sẽ lựa chọn sau.
+`database/data/` và không được commit. Backend được định hướng Java/Spring Boot,
+Hibernate/JPA và Flyway theo Clean Architecture. Công nghệ giao diện sẽ được chốt ở bước tương ứng.
+
+## Checklist API và kiến trúc
+
+Theo dõi [checklist chức năng/API](docs/api/feature-checklist.md) và
+[Clean Architecture, SOLID, design patterns](docs/architecture/clean-architecture.md).
+Phạm vi mới bỏ quản lý hồ sơ người thân, vẫn giữ tài khoản bệnh nhân, bệnh án và đơn thuốc.
+Mỗi chức năng làm trên một nhánh riêng, test và push xong trước khi chuyển sang chức năng kế tiếp.
+Các pattern dự kiến và thực tế phải được thông báo kèm lý do, lớp áp dụng và kiểm thử.
 
 ## Làm việc với dự án
 
