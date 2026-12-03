@@ -1,0 +1,37 @@
+server:
+  address: ${MEDICARE_BIND_ADDRESS:127.0.0.1}
+  port: ${PORT:8080}
+spring:
+  application:
+    name: medicare-backend
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    database-platform: com.medicare.foundation.adapter.out.persistence.MedicareSQLiteDialect
+    properties:
+      hibernate.hbm2ddl.jdbc_metadata_extraction_strategy: individually
+  flyway:
+    locations: classpath:db/migration
+    sql-migration-prefix: ""
+    sql-migration-separator: "_"
+    validate-migration-naming: true
+    baseline-on-migrate: false
+    clean-disabled: true
+  sql:
+    init:
+      mode: never
+medicare:
+  database-path: ${MEDICARE_DB_PATH:../database/data/medicare.sqlite}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+  health:
+    db:
+      enabled: false

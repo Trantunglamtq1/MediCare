@@ -27,13 +27,16 @@ MediCare/
 | `docs/` | Tài liệu local, không theo dõi bằng Git |
 | `.github/workflows/` | Cấu hình GitHub Actions |
 
-Các thư mục hiện chứa `.gitkeep` để Git lưu lại cấu trúc ban đầu. Có thể xóa tệp này khi thêm nội dung thực tế.
+`docs/`, `AGENTS.md` và công cụ phát triển chỉ tồn tại local, không có trong checkout từ GitHub.
 
 ## Trạng thái
 
 Đã thiết kế database SQLite dùng chung cho backend, Android và web: 34 bảng nghiệp vụ,
-schema có phiên bản, dữ liệu giả lập và kiểm tra tích hợp. Backend sẽ quản lý database;
-Android/web truy cập qua API. Chưa triển khai mã ứng dụng hoặc cấu hình CI/CD.
+schema có phiên bản, dữ liệu giả lập và kiểm tra tích hợp. Backend Java 21/Spring Boot
+đã có health API và Flyway tiếp quản database có kiểm chứng/sao lưu. Kiểm thử tự động
+và GitHub Actions đi cùng mã nguồn. Android/web và API nghiệp vụ sẽ được triển khai tiếp.
+
+Xem [hướng dẫn chạy backend](backend/README.md).
 
 ## Database SQLite
 
@@ -56,7 +59,7 @@ Hibernate/JPA và Flyway theo Clean Architecture. Công nghệ giao diện sẽ 
 Các feature artifact nằm tại `docs/specs/`; checklist API và kiến trúc nằm trong
 `docs/api/` và `docs/architecture/`. Không dùng `git add -f` để đưa các tài liệu này lên GitHub.
 
-`.agents/`, `.specify/` và `.cache/` là công cụ/trạng thái phát triển local, cũng được Git bỏ qua.
+`AGENTS.md`, `.agents/`, `.specify/` và `.cache/` là công cụ/trạng thái phát triển local, cũng được Git bỏ qua.
 Các README hướng dẫn chạy, mã ứng dụng, migration SQL, kiểm thử và cấu hình build vẫn được version.
 Một checkout mới cần thiết lập công cụ và nhận tài liệu local riêng nếu cần tiếp tục workflow phát triển.
 

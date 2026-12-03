@@ -14,6 +14,17 @@ spec.loader.exec_module(manage)
 
 
 class DatabaseTests(unittest.TestCase):
+    def test_flyway_owner_rejects_legacy_migration_without_metadata_writes(self):
+        for adopted in (False, True):
+            with sqlite3.connect(':memory:', isolation_level=None) as db:
+                if adopted:
+                    manage.migrate(db)
+                db.execute('CREATE TABLE flyway_schema_history(installed_rank INTEGER PRIMARY KEY)')
+                before = db.execute("SELECT type,name,sql FROM sqlite_master ORDER BY name").fetchall()
+                with self.assertRaisesRegex(ValueError, 'Flyway owns'):
+                    manage.migrate(db)
+                self.assertEqual(db.execute("SELECT type,name,sql FROM sqlite_master ORDER BY name").fetchall(), before)
+
     def setUp(self):
         self.db = manage.connect(':memory:')
         manage.migrate(self.db)
