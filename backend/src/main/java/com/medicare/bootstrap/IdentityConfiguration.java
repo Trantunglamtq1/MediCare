@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.*;
 
 @Configuration(proxyBeanMethods=false)
-@EntityScan("com.medicare.identity.adapter.out.persistence")
+@EntityScan({"com.medicare.identity.adapter.out.persistence","com.medicare.specialties.adapter.out.persistence"})
 public class IdentityConfiguration {
     @Bean Jackson2ObjectMapperBuilderCustomizer boundedIdentityJson() {
         return builder->builder.postConfigurer(mapper->{

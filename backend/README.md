@@ -98,3 +98,23 @@ by these rules. Other unmatched routes are denied. No Basic/form/cookie authenti
 Use TLS at the deployment boundary; token-bearing responses use `Cache-Control: no-store`.
 Errors return `{code,message}` with 400/401/403/409/429 or a sanitized server error.
 Registration, login, logout and admin bootstrap append credential-free audit events atomically.
+
+## Admin specialties (F02)
+
+Admin bearer credentials are required on all four routes:
+
+- `GET /api/v1/admin/specialties?page=0&size=20`: `{items:[{id,code,name}],page,size,total}`;
+  ascending ID, page 0..1000000, size 1..100. An out-of-range page returns an empty list.
+- `POST /api/v1/admin/specialties`: `{code,name}`, returns 201 and Location.
+- `PATCH /api/v1/admin/specialties/{id}`: `{code?,name?}`, returns updated item.
+  Omitted fields remain unchanged; null, unknown fields and empty patches are rejected.
+- `DELETE /api/v1/admin/specialties/{id}`: 204; referenced items return 409.
+
+Codes accept ASCII letters/digits/underscore/hyphen, start with a letter, max 32 characters;
+trimmed and stored uppercase. Names are trimmed, 1..120 characters, no control characters.
+Canonical duplicate codes (including legacy case/space variants) return 409. IDs must be
+positive; missing items return 404; invalid input 400; missing credentials 401; wrong role 403.
+Mutation and credential-free specialty audit commit atomically; audit failure rolls back.
+Existing schema/FKs are reused without rewriting legacy rows. Concurrent mutations serialize
+on the supported single backend SQLite connection; field patches use last committed values.
+No doctor management or patient catalog endpoints are included in F02.
