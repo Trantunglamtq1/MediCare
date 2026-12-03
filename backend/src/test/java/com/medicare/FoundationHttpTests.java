@@ -38,8 +38,8 @@ class FoundationHttpTests {
                 var response=get(app,"/actuator/health");
                 assertThat(response.statusCode()).isEqualTo(200);
                 assertThat(response.body()).isEqualTo("{\"status\":\"UP\"}");
-                assertThat(get(app,"/actuator/env").statusCode()).isEqualTo(404);
-                assertThat(get(app,"/api/v1/auth/me").statusCode()).isEqualTo(404);
+                assertThat(get(app,"/actuator/env").statusCode()).isEqualTo(401);
+                assertThat(get(app,"/api/v1/auth/me").statusCode()).isEqualTo(401);
                 var source=app.getBean(DataSource.class);
                 try(var db=source.getConnection();var st=db.createStatement();var rows=st.executeQuery("SELECT COUNT(*) FROM patients")) {
                     assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isZero();

@@ -2,6 +2,12 @@ server:
   address: ${MEDICARE_BIND_ADDRESS:127.0.0.1}
   port: ${PORT:8080}
 spring:
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-trailing-tokens: true
   application:
     name: medicare-backend
   jpa:
@@ -22,6 +28,13 @@ spring:
     init:
       mode: never
 medicare:
+  identity:
+    session-ttl-seconds: ${MEDICARE_SESSION_TTL_SECONDS:28800}
+    bootstrap:
+      enabled: ${MEDICARE_BOOTSTRAP_ENABLED:false}
+      email: ${MEDICARE_ADMIN_EMAIL:}
+      password: ${MEDICARE_ADMIN_PASSWORD:}
+      name: ${MEDICARE_ADMIN_NAME:Administrator}
   database-path: ${MEDICARE_DB_PATH:../database/data/medicare.sqlite}
 management:
   endpoints:

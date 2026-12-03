@@ -22,7 +22,7 @@ import java.util.UUID;
 public final class VerifiedMigrationStrategy implements FlywayMigrationStrategy {
     private final DataSource source;
     private final Path path;
-    private static final String[] LEGACY={"001_initial.sql","002_history_guards.sql"};
+    private static final String[] LEGACY={"001_initial.sql","002_history_guards.sql","003_login_attempts.sql"};
     public VerifiedMigrationStrategy(DataSource source,Path path) { this.source=source;this.path=path.toAbsolutePath(); }
 
     @Override public void migrate(Flyway flyway) {

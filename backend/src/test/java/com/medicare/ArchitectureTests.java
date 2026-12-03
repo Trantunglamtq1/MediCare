@@ -7,6 +7,7 @@ import com.medicare.architecturefixture.application.ViolatingUseCase;
 import org.junit.jupiter.api.Test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.*;
 
 class ArchitectureTests {
@@ -23,7 +24,16 @@ class ArchitectureTests {
         INNER_BOUNDARY.check(classes);
         noClasses().that().resideInAPackage("..domain..")
                 .should().dependOnClassesThat().resideInAnyPackage("..application..", "..adapter..", "..infrastructure..", "..bootstrap..")
-                .allowEmptyShould(true).check(classes); // No domain rules until a business feature introduces one.
+                .check(classes);
+        assertThat(classes.stream().filter(c -> c.getPackageName().contains("identity.application.usecase")).count())
+                .as("all five identity use cases must be scanned").isEqualTo(5);
+        assertThat(classes.stream().filter(c -> c.getPackageName().contains("identity.domain")).count()).isGreaterThanOrEqualTo(3);
+        noClasses().that().resideOutsideOfPackage("..adapter.out.persistence..")
+                .and().resideOutsideOfPackage("..bootstrap..")
+                .should().dependOnClassesThat().resideInAnyPackage("..identity.adapter.out.persistence..")
+                .check(classes);
+        slices().matching("com.medicare.(*)..")
+                .should().beFreeOfCycles().check(classes);
     }
 
     @Test void sameRuleRejectsDeliberateFrameworkDependency() {

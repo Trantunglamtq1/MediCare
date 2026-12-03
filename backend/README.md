@@ -18,20 +18,19 @@ to the process working directory. Prefer an explicit absolute `MEDICARE_DB_PATH`
 `PORT` defaults to 8080; `MEDICARE_BIND_ADDRESS` defaults to `127.0.0.1`.
 
 `GET /actuator/health` returns `200 {"status":"UP"}` or `503 {"status":"DOWN"}`.
-Only health is exposed; details are hidden. This foundation has no authentication or
-appointment endpoints yet. It never loads the demo seed. New databases contain the
-baseline role catalog only.
+Only health is exposed through Actuator; details are hidden. F01 provides the identity endpoints below.
+It never loads the demo seed; new databases contain the baseline role catalog only unless
+admin bootstrap is explicitly enabled.
 
 ## Schema ownership and existing databases
 
 SQL in `../database/migrations/` is packaged without filtering and owned by Flyway.
-Hibernate uses `validate`; it never creates or updates application tables. Business
-entity mappings will be introduced alongside their features; F00 verifies dialect,
+Hibernate uses `validate`; it never creates or updates application tables. Identity mappings validate account, role, profile, session and audit columns. F00 verifies dialect,
 epoch conversion and validation failures using test-only mappings against real SQLite.
 
 Before adopting a legacy database, stop the backend and every writer, including Python
 tools and SQL editors. Test adoption on a copy first. Startup accepts only verified
-legacy versions 1/2 with known filenames/checksums (LF/CRLF accepted), matching schema,
+legacy versions 1/2/3 with known filenames/checksums (LF/CRLF accepted), matching schema,
 valid foreign keys and database integrity. It creates and checks a standalone SQLite
 backup in a sibling `backups/` directory before recording the Flyway baseline. It refuses
 unknown/drifted databases or failed history; there is no automatic reset/repair.
@@ -62,3 +61,40 @@ python -m unittest discover -s database/tests -v
 
 GitHub Actions runs both suites on pushes and pull requests. Local requirements,
 checklists and architecture notes are under ignored `docs/`.
+
+## Identity API (F01)
+
+- `POST /api/v1/auth/register`: JSON `email`, `fullName`, `password`; returns 201 account
+  identity. Creates only a patient and its own profile; unknown fields (including role) are rejected.
+- `POST /api/v1/auth/login`: JSON `email`, `password`; returns `token`, `tokenType`,
+  `expiresAt` and `identity`. Use `Authorization: Bearer <token>` on protected requests.
+- `GET /api/v1/auth/me`: returns current `id`, `email`, `fullName`, `roles`, `expiresAt`.
+- `POST /api/v1/auth/logout`: revokes the presented session; returns 204.
+
+Email is trimmed/lowercased and limited to 254 ASCII characters. Registration requires a
+trimmed name of 1..120 characters and an untrimmed password of 12..128 characters. Login
+accepts 1..128 password characters for existing credentials. Passwords use salted
+PBKDF2-HMAC-SHA256 (600000 iterations); opaque 256-bit bearer credentials are stored only
+as SHA-256 digests. Invalid/disabled credentials return the same 401. Sessions reread
+current account status and roles; disabling an account immediately denies its sessions.
+Only admin, doctor and patient roles are supported by this API increment.
+
+`MEDICARE_SESSION_TTL_SECONDS` defaults to 28800 (8 hours), allowed range 60..86400.
+Login reserves up to five attempts per normalized email and 1000 total in a fixed
+15-minute window, including successful attempts. Counters persist across restart; 429
+includes `Retry-After`. This limiter supports one backend instance. Expired counter rows
+are pruned on later attempts. Revoked/expired session rows remain as history.
+
+For the first administrator, opt in with `MEDICARE_BOOTSTRAP_ENABLED=true` and supply
+`MEDICARE_ADMIN_EMAIL` and `MEDICARE_ADMIN_PASSWORD` through the deployment secret/config
+facility. Optional `MEDICARE_ADMIN_NAME` defaults to Administrator. Disable bootstrap
+and remove its credentials after provisioning. Incomplete enabled config fails startup.
+Bootstrap does not promote an existing patient/doctor, reset passwords or create another
+administrator when any admin already exists. Doctor provisioning belongs to F03.
+
+Protected `/api/v1/admin/**`, `/doctor/**`, `/patient/**` require the matching role;
+other `/api/**` routes require authentication. No future business endpoints are introduced
+by these rules. Other unmatched routes are denied. No Basic/form/cookie authentication.
+Use TLS at the deployment boundary; token-bearing responses use `Cache-Control: no-store`.
+Errors return `{code,message}` with 400/401/403/409/429 or a sanitized server error.
+Registration, login, logout and admin bootstrap append credential-free audit events atomically.
