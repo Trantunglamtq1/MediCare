@@ -63,3 +63,11 @@ database/data/
 *.mdf
 *.ldf
 *.bak
+
+# Local documentation, business artifacts and development tooling
+/docs/
+/specs/
+/.agents/
+/.specify/
+/.cache/
+/AGENTS.md
