@@ -118,3 +118,31 @@ Mutation and credential-free specialty audit commit atomically; audit failure ro
 Existing schema/FKs are reused without rewriting legacy rows. Concurrent mutations serialize
 on the supported single backend SQLite connection; field patches use last committed values.
 No doctor management or patient catalog endpoints are included in F02.
+
+## Admin doctors (F03)
+
+Admin-only `/api/v1/admin/doctors`: GET collection with `page`, `size`, `q`, `status`,
+`specialtyId`; GET `/{id}`; POST collection; PATCH `/{id}`; PATCH `/{id}/status`.
+Pages default 0/20, maximum size 100; stable doctor ID order. Query max 100 characters,
+substring search on name/email/license (SQLite ASCII case folding). Status active/disabled.
+
+Creation requires `email`, `fullName`, `password`, `licenseNumber`, `specialtyIds`, `clinicIds`;
+optional `phone`, `biography`. F01 email/password limits apply. License is trimmed uppercase
+ASCII letters/digits with `._/-`, starts alphanumeric, max64; canonical duplicates rejected.
+Name 1..120, phone <=30, biography <=1000; text controls rejected. Each selection has 1..50
+unique positive IDs, existing specialties and active clinics required. Clinic catalog is
+operator-provisioned in this increment; no clinic management endpoint is included.
+
+PATCH permits fullName/phone/biography/licenseNumber/specialtyIds/clinicIds only; omitted
+fields unchanged; null allowed only phone/biography. Roles/email/password/status cannot be
+changed by profile patch. Unknown fields and scalar/type coercion are rejected. Doctor role
+is assigned internally; responses contain administrative fields without hashes/tokens/clinical data.
+Clinic replacement deactivates missing assignments, retains their IDs/schedules and reactivates
+existing selections. Creation/edit/status and doctor audit are atomic.
+
+Status body `{status:"active"}` or `{status:"disabled"}` synchronizes user/doctor and disables
+all current sessions on lock. Unlock never restores old tokens. No historical records are
+removed. Migration004 blocks new booked/confirmed/checked-in appointment inserts for inactive
+doctor/account/assignment/clinic, while historical completed/cancelled imports and existing
+appointment processing remain possible. Future booking API must enforce the same availability
+before persistence. Verified legacy adoption now recognizes versions 1..4 with backup.

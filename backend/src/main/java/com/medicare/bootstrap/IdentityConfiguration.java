@@ -18,10 +18,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.*;
 
 @Configuration(proxyBeanMethods=false)
-@EntityScan({"com.medicare.identity.adapter.out.persistence","com.medicare.specialties.adapter.out.persistence"})
+@EntityScan({"com.medicare.identity.adapter.out.persistence","com.medicare.specialties.adapter.out.persistence","com.medicare.doctors.adapter.out.persistence"})
 public class IdentityConfiguration {
     @Bean Jackson2ObjectMapperBuilderCustomizer boundedIdentityJson() {
-        return builder->builder.postConfigurer(mapper->{
+        return builder->builder.featuresToDisable(com.fasterxml.jackson.databind.MapperFeature.ALLOW_COERCION_OF_SCALARS,
+                com.fasterxml.jackson.databind.DeserializationFeature.ACCEPT_FLOAT_AS_INT).postConfigurer(mapper->{
             mapper.getFactory().setStreamReadConstraints(StreamReadConstraints.builder()
                     .maxStringLength(1024).maxNestingDepth(16).maxNumberLength(20).build());
             mapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);

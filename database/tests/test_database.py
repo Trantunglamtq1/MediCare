@@ -29,6 +29,8 @@ class DatabaseTests(unittest.TestCase):
         self.db = manage.connect(':memory:')
         manage.migrate(self.db)
         manage.seed_demo(self.db)
+        # Booking tests require active synthetic actors; shipped demo accounts remain disabled.
+        self.db.execute("UPDATE users SET status='active',password_hash=?", ('synthetic-unusable-test-hash-' * 2,))
 
     def tearDown(self):
         self.db.close()
@@ -164,7 +166,7 @@ class DatabaseTests(unittest.TestCase):
     def test_migration_rerun_preserves_data(self):
         manage.migrate(self.db)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 3)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 4)
 
     def test_identity_and_unit_history_guards(self):
         self.reject('UPDATE doctors SET user_id=3 WHERE id=1')
@@ -192,7 +194,7 @@ class DatabaseTests(unittest.TestCase):
                 manage.seed_demo(db)
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
                 manage.migrate(db)
-                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 3)
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 4)
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
             finally:
                 db.close()
@@ -256,6 +258,7 @@ class DatabaseTests(unittest.TestCase):
                 db = manage.connect(path)
                 manage.migrate(db)
                 manage.seed_demo(db)
+                db.execute("UPDATE users SET status='active',password_hash=?", ('synthetic-unusable-test-hash-' * 2,))
                 db.close()
                 barrier = threading.Barrier(2)
                 outcomes = []
