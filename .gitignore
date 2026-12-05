@@ -37,6 +37,8 @@ build/
 dist/
 out/
 target/
+*.class
+*.jar
 coverage/
 TestResults/
 *.log
@@ -58,6 +60,7 @@ captures/
 *.sqlite3
 *.sqlite-*
 *.sqlite3-*
+*.migration.lock
 *.db-journal
 database/data/
 *.mdf
@@ -71,3 +74,7 @@ database/data/
 /.specify/
 /.cache/
 /AGENTS.md
+
+# Clean Architecture source packages named "out" are not build output.
+!/backend/src/**/out/
+!/backend/src/**/out/**
