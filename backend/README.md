@@ -166,3 +166,19 @@ Every valid status request, including repeated status, appends a patient account
 the same transaction. Migration005 rejects new active bookings for linked disabled patient
 accounts, preserving existing clinical history and unlinked legacy patient behavior.
 Verified legacy adoption recognizes versions 1..5 with backup.
+
+## Patient own profile (F05)
+
+Authenticated patient-only `GET /api/v1/me/profile` returns `accountId`, `patientId`,
+`patientCode`, `email`, `fullName`, `birthDate`, `sex`, `phone` and `address` for the
+bearer account's linked profile. `PATCH` at the same path accepts a nonempty subset of
+`fullName`, `birthDate`, `sex`, `phone`, `address`; omitted values remain unchanged and
+null clears optional birth date, phone and address. Account/profile IDs, code, email,
+roles and status are never writable through this route. A missing own profile returns 404.
+
+Name is trimmed to 1..120 characters; optional phone/address are trimmed to 30/500
+characters; control characters are rejected. Birth date is a real `YYYY-MM-DD` date
+no later than today; sex is `male`, `female`, `other` or `unknown`. Invalid or unknown
+fields return 400. The account name/phone and profile fields update atomically with a
+`patient_profile` audit event. No family-member, clinical or cross-patient access is
+provided.
