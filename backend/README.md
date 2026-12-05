@@ -146,3 +146,23 @@ removed. Migration004 blocks new booked/confirmed/checked-in appointment inserts
 doctor/account/assignment/clinic, while historical completed/cancelled imports and existing
 appointment processing remain possible. Future booking API must enforce the same availability
 before persistence. Verified legacy adoption now recognizes versions 1..4 with backup.
+
+## Admin patient accounts (F04)
+
+Admin-only `/api/v1/admin/patients`: GET collection with `page`, `size`, `q`, `status`;
+GET `/{accountId}`; PATCH `/{accountId}/status` with `{status:"active"}` or
+`{status:"disabled"}`. The route ID is the user account ID. Only accounts whose sole
+role is patient are included. An account without a linked profile is still listed;
+an unlinked legacy profile is not an account. Pages default to 0/20, maximum size 100,
+stable account ID order; `q` is a trimmed, case-insensitive ASCII substring search on
+account name/email and optional profile code.
+
+Responses contain only `id`, `email`, `fullName`, `phone`, `status`, `patientId`,
+`patientCode`. Profile IDs/codes are null if no own profile exists. No clinical, contact
+emergency, address, birth date, credential or role details are returned. Missing or
+out-of-scope account IDs return 404; invalid input 400; no bearer 401; wrong role 403.
+Disabling revokes current sessions and prevents login; reenabling needs a fresh login.
+Every valid status request, including repeated status, appends a patient account audit in
+the same transaction. Migration005 rejects new active bookings for linked disabled patient
+accounts, preserving existing clinical history and unlinked legacy patient behavior.
+Verified legacy adoption recognizes versions 1..5 with backup.
