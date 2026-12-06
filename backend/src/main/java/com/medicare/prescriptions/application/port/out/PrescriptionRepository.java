@@ -1,0 +1,3 @@
+package com.medicare.prescriptions.application.port.out;
+import com.medicare.prescriptions.application.model.Prescription; import java.util.*;
+public interface PrescriptionRepository { List<Medication> medications(String query,int limit,int offset); Prescription create(long doctor,long encounter,String notes,List<Prescription.Item> items,long now); Prescription find(long doctor,long id); Prescription update(long doctor,long id,long version,String notes,List<Prescription.Item> items,long now); Prescription cancel(long doctor,long id,long version,String reason,long now); record Medication(long id,String code,String name,String activeIngredient,String strength,String dosageForm,String stockUnit){} }
