@@ -71,10 +71,10 @@ public class MigrationTests {
     @Test void freshDatabaseAndRepeatedStartup() throws Exception {
         Path path=temp.resolve("fresh.sqlite"); var ds=source(path); var engine=flyway(ds);
         new VerifiedMigrationStrategy(ds,path).migrate(engine);
-        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(6);
-        assertThat(scalar(ds,"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1")).isEqualTo(6);
+        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(7);
+        assertThat(scalar(ds,"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1")).isEqualTo(7);
         new VerifiedMigrationStrategy(ds,path).migrate(engine);
-        assertThat(scalar(ds,"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1")).isEqualTo(6);
+        assertThat(scalar(ds,"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1")).isEqualTo(7);
         assertThat(scalar(ds,"PRAGMA foreign_keys")).isEqualTo(1);
         assertThat(scalar(ds,"PRAGMA recursive_triggers")).isEqualTo(1);
     }
@@ -87,7 +87,7 @@ public class MigrationTests {
             }
             new VerifiedMigrationStrategy(ds,path).migrate(flyway(ds));
             assertThat(scalar(ds,"SELECT COUNT(*) FROM patients WHERE code='SYNTHETIC'")).isEqualTo(1);
-            assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(6);
+            assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(7);
             assertThat(scalar(ds,"SELECT COUNT(*) FROM schema_migrations")).isEqualTo(version);
             try(var backups=Files.list(temp.resolve("backups"))) {
                 Path backup=backups.filter(p->p.getFileName().toString().startsWith(path.getFileName().toString()+".")).findFirst().orElseThrow();
@@ -101,7 +101,7 @@ public class MigrationTests {
     @Test void supportsOnlyKnownLineEndingHashVariants() throws Exception {
         Path path=temp.resolve("line-endings.sqlite"); legacy(path,2,true); var ds=source(path);
         new VerifiedMigrationStrategy(ds,path).migrate(flyway(ds));
-        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(6);
+        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(7);
     }
 
     @Test void rejectsModifiedChecksumBeforeHistoryWrite() throws Exception {
@@ -142,7 +142,7 @@ public class MigrationTests {
         assertThatThrownBy(bad::migrate).isInstanceOf(RuntimeException.class);
         assertThat(scalar(ds,"SELECT COUNT(*) FROM sqlite_schema WHERE name='partial_change'")).isZero();
         new VerifiedMigrationStrategy(ds,path).migrate(flyway(ds));
-        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(6);
+        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(7);
     }
 
     @Test void detectsOwnedSchemaDriftOnRestart() throws Exception {
@@ -202,12 +202,12 @@ public class MigrationTests {
         Path path=temp.resolve("pending.sqlite");var ds=source(path);
         new VerifiedMigrationStrategy(ds,path).migrate(flyway(ds));
         Path scripts=Files.createDirectory(temp.resolve("next-migrations"));
-        for(String name:new String[]{"001_initial.sql","002_history_guards.sql","003_login_attempts.sql","004_doctor_booking_guard.sql","005_patient_booking_guard.sql","006_patient_booking.sql"}) Files.write(scripts.resolve(name),resource(name));
-        Files.writeString(scripts.resolve("007_fixture.sql"),"CREATE TABLE foundation_fixture(id INTEGER PRIMARY KEY) STRICT;\n");
+        for(String name:new String[]{"001_initial.sql","002_history_guards.sql","003_login_attempts.sql","004_doctor_booking_guard.sql","005_patient_booking_guard.sql","006_patient_booking.sql","007_medical_records.sql"}) Files.write(scripts.resolve(name),resource(name));
+        Files.writeString(scripts.resolve("008_fixture.sql"),"CREATE TABLE foundation_fixture(id INTEGER PRIMARY KEY) STRICT;\n");
         Flyway next=Flyway.configure().configuration(flyway(ds).getConfiguration()).locations("filesystem:"+scripts).load();
         new VerifiedMigrationStrategy(ds,path).migrate(next);
-        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(7);
+        assertThat(scalar(ds,"PRAGMA user_version")).isEqualTo(8);
         new VerifiedMigrationStrategy(ds,path).migrate(next);
-        assertThat(scalar(ds,"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1")).isEqualTo(7);
+        assertThat(scalar(ds,"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1")).isEqualTo(8);
     }
 }
