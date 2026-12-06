@@ -194,7 +194,7 @@ class DatabaseTests(unittest.TestCase):
                 manage.seed_demo(db)
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
                 manage.migrate(db)
-        self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 6)
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 6)
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
             finally:
                 db.close()
