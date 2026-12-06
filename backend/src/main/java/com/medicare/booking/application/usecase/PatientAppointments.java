@@ -1,0 +1,3 @@
+package com.medicare.booking.application.usecase;
+import com.medicare.booking.application.model.BookingView; import com.medicare.booking.application.port.out.BookingRepository; import com.medicare.booking.domain.BookingFailure; import java.util.*;
+public final class PatientAppointments {private final BookingRepository repo;public PatientAppointments(BookingRepository repo){this.repo=repo;} public BookingView get(long user,long id){if(user<=0||id<=0)throw new BookingFailure("INVALID_INPUT");return repo.findOwned(user,id).orElseThrow(()->new BookingFailure("NOT_FOUND"));} public List<BookingView> list(long user,int page,int size){if(user<=0||page<0||size<1||size>100)throw new BookingFailure("INVALID_INPUT");return repo.listOwned(user,page,size);}}
