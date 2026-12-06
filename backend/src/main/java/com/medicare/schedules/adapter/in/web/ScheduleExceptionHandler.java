@@ -1,0 +1,3 @@
+package com.medicare.schedules.adapter.in.web;
+import com.medicare.schedules.domain.ScheduleFailure; import org.springframework.http.*; import org.springframework.web.bind.annotation.*;
+@RestControllerAdvice(assignableTypes=ScheduleController.class) public class ScheduleExceptionHandler {record ErrorView(String code,String message){} @ExceptionHandler(ScheduleFailure.class) ResponseEntity<ErrorView> failure(ScheduleFailure e){int s=switch(e.getMessage()){case "FORBIDDEN"->403;case "NOT_FOUND"->404;case "CONFLICT"->409;default->400;};return ResponseEntity.status(s).body(new ErrorView(e.getMessage(),s==403?"Access denied":s==404?"Work shift not found":s==409?"Work shift conflicts":"Invalid request"));}}
