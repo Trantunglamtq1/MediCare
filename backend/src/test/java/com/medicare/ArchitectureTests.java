@@ -32,9 +32,10 @@ class ArchitectureTests {
         assertThat(classes.stream().filter(c -> c.getPackageName().contains("specialties.domain")).count()).isGreaterThanOrEqualTo(3);
         assertThat(classes.stream().filter(c -> c.getPackageName().contains("doctors.application.usecase")).count()).isEqualTo(5);
         assertThat(classes.stream().filter(c -> c.getPackageName().contains("patients.application.usecase")).count()).isEqualTo(5);
+        assertThat(classes.stream().filter(c -> c.getPackageName().contains("discovery.application.usecase")).count()).isEqualTo(4);
         noClasses().that().resideOutsideOfPackage("..adapter.out.persistence..")
                 .and().resideOutsideOfPackage("..bootstrap..")
-                .should().dependOnClassesThat().resideInAnyPackage("..identity.adapter.out.persistence..","..specialties.adapter.out.persistence..","..doctors.adapter.out.persistence..","..patients.adapter.out.persistence..")
+                .should().dependOnClassesThat().resideInAnyPackage("..identity.adapter.out.persistence..","..specialties.adapter.out.persistence..","..doctors.adapter.out.persistence..","..patients.adapter.out.persistence..","..discovery.adapter.out.persistence..")
                 .check(classes);
         slices().matching("com.medicare.(*)..")
                 .should().beFreeOfCycles().check(classes);
