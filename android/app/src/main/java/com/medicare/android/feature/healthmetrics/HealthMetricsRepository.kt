@@ -1,13 +1,16 @@
 package com.medicare.android.feature.healthmetrics
 
+import com.medicare.android.core.network.MedicareApiClient
+
 interface HealthMetricsRepository {
     suspend fun list(): List<HealthMetricSummary>
+    suspend fun createWeight(value: Double, note: String?)
 }
 
-class DemoHealthMetricsRepository : HealthMetricsRepository {
-    override suspend fun list() = listOf(
-        HealthMetricSummary(MetricType.WEIGHT, "68.4", measuredAt = "2 ngày trước"),
-        HealthMetricSummary(MetricType.BLOOD_PRESSURE, "118", "76", "4 ngày trước"),
-        HealthMetricSummary(MetricType.HEART_RATE, "72", measuredAt = "5 ngày trước"),
-    )
+class ApiHealthMetricsRepository(private val api: MedicareApiClient) : HealthMetricsRepository {
+    override suspend fun list() = api.healthMetrics().map { metric ->
+        HealthMetricSummary(MetricType.fromApi(metric.type), metric.primary, metric.secondary, metric.measuredAt)
+    }
+
+    override suspend fun createWeight(value: Double, note: String?) { api.createWeight(value, note) }
 }

@@ -22,17 +22,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun HomeScreen(onHealthClick: () -> Unit, onSearchDoctors: () -> Unit, onBooking: () -> Unit, onResults: () -> Unit, onNotifications: () -> Unit) {
+fun HomeScreen(userName: String, onHealthClick: () -> Unit, onSearchDoctors: () -> Unit, onBooking: () -> Unit, onResults: () -> Unit, onNotifications: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFFF7F9F7)).padding(24.dp)) {
         Text("CHÀO BUỔI SÁNG", style = MaterialTheme.typography.labelSmall, color = Color(0xFF77918A))
-        Text("Chào Linh.", style = MaterialTheme.typography.headlineLarge, color = Color(0xFF23443C))
-        Text("Một ngày tốt để lắng nghe cơ thể mình.", color = Color(0xFF788782))
+        Text("Chào $userName.", style = MaterialTheme.typography.headlineLarge, color = Color(0xFF23443C))
+        Text("Dữ liệu và thao tác của bạn được lấy từ backend MediCare.", color = Color(0xFF788782))
         Spacer(Modifier.height(28.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFDCEFE8)), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(22.dp)) {
                 Text("TIẾP THEO", style = MaterialTheme.typography.labelSmall, color = Color(0xFF628278))
                 Text("Ghi nhận chỉ số hôm nay", style = MaterialTheme.typography.titleLarge, color = Color(0xFF29594E))
-                Text("Chỉ mất khoảng một phút để cập nhật sức khỏe.", color = Color(0xFF628278))
+                Text("Mở nhật ký chỉ số và tải dữ liệu hiện tại.", color = Color(0xFF628278))
                 Spacer(Modifier.height(18.dp))
                 Button(onClick = onHealthClick, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF145D50))) { Text("Mở nhật ký  →") }
             }
@@ -54,14 +54,5 @@ fun HomeScreen(onHealthClick: () -> Unit, onSearchDoctors: () -> Unit, onBooking
 private fun QuickCard(icon: String, title: String, subtitle: String, onClick: () -> Unit) {
     Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White), onClick = onClick) {
         Column(Modifier.padding(16.dp)) { Text(icon, color = Color(0xFF237D6C)); Text(title, style = MaterialTheme.typography.titleMedium); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF788782)) }
-    }
-}
-
-@Composable
-fun PlaceholderScreen(title: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("✦", style = MaterialTheme.typography.displaySmall, color = Color(0xFF55A993))
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = Color(0xFF23443C))
-        Text("Màn hình sẽ được kết nối với API trong slice tiếp theo.", color = Color(0xFF788782))
     }
 }
