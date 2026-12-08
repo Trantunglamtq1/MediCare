@@ -17,13 +17,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun HomeScreen(onHealthClick: () -> Unit) {
+fun HomeScreen(onHealthClick: () -> Unit, onSearchDoctors: () -> Unit, onBooking: () -> Unit, onResults: () -> Unit, onNotifications: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFFF7F9F7)).padding(24.dp)) {
         Text("CHÀO BUỔI SÁNG", style = MaterialTheme.typography.labelSmall, color = Color(0xFF77918A))
         Text("Chào Linh.", style = MaterialTheme.typography.headlineLarge, color = Color(0xFF23443C))
@@ -40,22 +39,27 @@ fun HomeScreen(onHealthClick: () -> Unit) {
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickCard("♥", "Nhắc nhở", "2 việc hôm nay")
-            QuickCard("◷", "Lịch khám", "Xem lịch của bạn")
+            QuickCard("⌕", "Tìm bác sĩ", "Chọn chuyên khoa", onSearchDoctors)
+            QuickCard("◷", "Lịch hẹn", "Đặt hoặc xem lịch", onBooking)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickCard("◫", "Kết quả", "Bệnh án & đơn thuốc", onResults)
+            QuickCard("♢", "Thông báo", "Xem cập nhật mới", onNotifications)
         }
     }
 }
 
 @Composable
-private fun QuickCard(icon: String, title: String, subtitle: String) {
-    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+private fun QuickCard(icon: String, title: String, subtitle: String, onClick: () -> Unit) {
+    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White), onClick = onClick) {
         Column(Modifier.padding(16.dp)) { Text(icon, color = Color(0xFF237D6C)); Text(title, style = MaterialTheme.typography.titleMedium); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF788782)) }
     }
 }
 
 @Composable
 fun PlaceholderScreen(title: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("✦", style = MaterialTheme.typography.displaySmall, color = Color(0xFF55A993))
         Text(title, style = MaterialTheme.typography.headlineSmall, color = Color(0xFF23443C))
         Text("Màn hình sẽ được kết nối với API trong slice tiếp theo.", color = Color(0xFF788782))

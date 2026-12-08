@@ -23,7 +23,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.medicare.android.feature.healthmetrics.HealthMetricsScreen
 import com.medicare.android.feature.home.HomeScreen
-import com.medicare.android.feature.home.PlaceholderScreen
+import com.medicare.android.feature.patient.AuthScreen
+import com.medicare.android.feature.patient.PatientFeature
+import com.medicare.android.feature.patient.PatientFeatureScreen
 
 private data class Destination(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
@@ -35,12 +37,26 @@ private val destinations = listOf(
     Destination("profile", "Hồ sơ", Icons.Outlined.PersonOutline),
 )
 
+private fun feature(route: String) = when (route) {
+    "doctor-search" -> PatientFeature("TÌM KIẾM CHĂM SÓC", "Tìm bác sĩ", "Tìm theo chuyên khoa, tên bác sĩ hoặc cơ sở.", "/api/v1/doctors", false, listOf("BS. Trần Minh Anh" to "Tim mạch · Cơ sở trung tâm", "BS. Nguyễn Hoàng Nam" to "Nội tổng quát · Cơ sở phía Tây"))
+    "booking" -> PatientFeature("ĐẶT LỊCH KHÁM", "Chọn thời gian khám", "Chọn bác sĩ và khung giờ phù hợp với bạn.", "/api/v1/me/appointments", false, listOf("12.12.2026 · 09:30" to "BS. Trần Minh Anh · Tim mạch", "18.12.2026 · 14:00" to "BS. Nguyễn Hoàng Nam · Tái khám"))
+    "appointments" -> PatientFeature("LỊCH HẸN CỦA TÔI", "Lịch hẹn", "Xem, hủy hoặc yêu cầu đổi lịch các cuộc hẹn.", "/api/v1/me/appointments", false, listOf("12.12.2026 · 09:30" to "Đã xác nhận", "18.12.2026 · 14:00" to "Chờ xác nhận"))
+    "visits" -> PatientFeature("LỊCH SỬ CHĂM SÓC", "Lịch sử khám", "Xem lại những lần khám và bác sĩ đã phụ trách.", "/api/v1/me/visits", true, listOf("08.12.2026" to "BS. Trần Minh Anh · Đã hoàn tất", "21.11.2026" to "BS. Nguyễn Hoàng Nam · Đã hoàn tất"))
+    "results" -> PatientFeature("HỒ SƠ SỨC KHỎE", "Kết quả & đơn thuốc", "Đọc bệnh án đã công bố và hướng dẫn dùng thuốc.", "/api/v1/me/medical-records", true, listOf("08.12.2026" to "Khám tim mạch · Đã công bố", "Đơn thuốc #RX-20261208" to "Đang dùng"))
+    "reminders" -> PatientFeature("NHẮC LỊCH", "Nhắc lịch khám", "Không bỏ lỡ lịch khám và mốc tái khám.", "/api/v1/me/appointment-reminders", true, listOf("09:00 · 12.12.2026" to "Khám tim mạch", "20:00 mỗi ngày" to "Nhắc chuẩn bị hồ sơ"))
+    "medication-reminders" -> PatientFeature("QUẢN LÝ THUỐC", "Nhắc uống thuốc", "Theo dõi kế hoạch và ghi nhận từng lần uống.", "/api/v1/me/medication-reminders", true, listOf("08:00 mỗi ngày" to "Vitamin D3 · Đã ghi nhận", "20:00 mỗi ngày" to "Thuốc theo đơn · Chưa ghi nhận"))
+    "notifications" -> PatientFeature("TRUNG TÂM THÔNG BÁO", "Thông báo", "Xem cập nhật và đánh dấu nội dung đã đọc.", "/api/v1/me/notifications", true, listOf("Vừa xong" to "Lịch khám của bạn đã được xác nhận", "Hôm qua" to "Đã đến giờ ghi nhận chỉ số"))
+    "profile" -> PatientFeature("HỒ SƠ CÁ NHÂN", "Hồ sơ của tôi", "Quản lý thông tin cá nhân của tài khoản đang đăng nhập.", "/api/v1/me/profile", true, listOf("Nguyễn Linh" to "Thông tin cơ bản", "Bảo mật" to "Phiên đăng nhập và thiết bị"))
+    else -> PatientFeature("MEDICARE", route, "Màn hình patient đang được hoàn thiện.", "API pending", false)
+}
+
 @Composable
 fun MedicareApp() {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val current = entry?.destination
-    Scaffold(bottomBar = {
+    val showBottom = current?.route != "auth"
+    Scaffold(bottomBar = if (showBottom) ({
         NavigationBar {
             destinations.forEach { destination ->
                 NavigationBarItem(
@@ -51,13 +67,20 @@ fun MedicareApp() {
                 )
             }
         }
-    }) { padding ->
+    }) else ({}) ) { padding ->
         NavHost(navController, startDestination = "home", modifier = Modifier.padding(padding)) {
-            composable("home") { HomeScreen(onHealthClick = { navController.navigate("health") }) }
+            composable("auth") { AuthScreen(onLogin = { navController.navigate("home") }) }
+            composable("home") { HomeScreen(onHealthClick = { navController.navigate("health") }, onSearchDoctors = { navController.navigate("doctor-search") }, onBooking = { navController.navigate("booking") }, onResults = { navController.navigate("results") }, onNotifications = { navController.navigate("notifications") }) }
             composable("health") { HealthMetricsScreen() }
-            composable("visits") { PlaceholderScreen("Lịch khám") }
-            composable("reminders") { PlaceholderScreen("Nhắc nhở") }
-            composable("profile") { PlaceholderScreen("Hồ sơ của tôi") }
+            composable("doctor-search") { PatientFeatureScreen(feature("doctor-search")) }
+            composable("booking") { PatientFeatureScreen(feature("booking")) }
+            composable("appointments") { PatientFeatureScreen(feature("appointments")) }
+            composable("visits") { PatientFeatureScreen(feature("visits")) }
+            composable("results") { PatientFeatureScreen(feature("results")) }
+            composable("reminders") { PatientFeatureScreen(feature("reminders")) }
+            composable("medication-reminders") { PatientFeatureScreen(feature("medication-reminders")) }
+            composable("notifications") { PatientFeatureScreen(feature("notifications")) }
+            composable("profile") { PatientFeatureScreen(feature("profile")) }
         }
     }
 }
