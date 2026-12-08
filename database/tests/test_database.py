@@ -105,6 +105,28 @@ class DatabaseTests(unittest.TestCase):
     def test_wrong_prescription_item_patient_rejected(self):
         self.reject("INSERT INTO prescription_items(prescription_id,patient_id,medication_id,dose_text,quantity) VALUES(1,2,1,'sample',1)")
 
+    def test_follow_up_preserves_identity_and_does_not_book(self):
+        before = self.db.execute('SELECT COUNT(*) FROM appointments').fetchone()[0]
+        self.db.execute("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-SYNTHETIC',1,1,1,1800100000,1800186400,'review')")
+        self.assertEqual(self.db.execute("SELECT patient_id,doctor_id FROM follow_up_orders WHERE code='FU-SYNTHETIC'").fetchone(), (1, 1))
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM appointments').fetchone()[0], before)
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-WRONG-PATIENT',1,2,1,1800100000,1800186400,'review')")
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-WRONG-DOCTOR',1,1,999,1800100000,1800186400,'review')")
+
+    def test_follow_up_window_and_note_guards(self):
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-REVERSED',1,1,1,1800186400,1800100000,'review')")
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-BLANK',1,1,1,1800100000,1800186400,'   ')")
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-LONG',1,1,1,1800100000,1800186400,?)", ('x' * 2001,))
+
+    def test_follow_up_audit_failure_rolls_back_order(self):
+        self.db.execute("CREATE TRIGGER synthetic_follow_up_audit_failure BEFORE INSERT ON audit_logs WHEN NEW.action='follow_up.created' BEGIN SELECT RAISE(ABORT,'synthetic follow-up audit failure'); END")
+        self.db.execute('BEGIN')
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'synthetic follow-up audit failure'):
+            self.db.execute("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-ROLLBACK',1,1,1,1800100000,1800186400,'review')")
+            self.db.execute("INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_key,summary) VALUES(1,'follow_up.created','follow_up_order','rollback','Doctor created follow-up order')")
+        self.db.rollback()
+        self.assertIsNone(self.db.execute("SELECT 1 FROM follow_up_orders WHERE code='FU-ROLLBACK'").fetchone())
+
     def test_plan_must_match_prescription_patient_and_drug(self):
         self.reject('UPDATE medication_plans SET patient_id=2 WHERE id=1')
         self.reject('UPDATE medication_plans SET medication_id=2 WHERE id=1')
@@ -166,7 +188,7 @@ class DatabaseTests(unittest.TestCase):
     def test_migration_rerun_preserves_data(self):
         manage.migrate(self.db)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 8)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 9)
 
     def test_identity_and_unit_history_guards(self):
         self.reject('UPDATE doctors SET user_id=3 WHERE id=1')
@@ -194,7 +216,7 @@ class DatabaseTests(unittest.TestCase):
                 manage.seed_demo(db)
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
                 manage.migrate(db)
-                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 8)
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 9)
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
             finally:
                 db.close()
