@@ -12,11 +12,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.medicare.android.core.network.ApiException
 import com.medicare.android.core.network.ClientIdentity
@@ -84,6 +90,7 @@ fun AuthScreen(api: MedicareApiClient, onLogin: (ClientIdentity) -> Unit) {
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(Color(0xFFDCEFE8)).padding(28.dp), verticalArrangement = Arrangement.Center) {
@@ -93,7 +100,21 @@ fun AuthScreen(api: MedicareApiClient, onLogin: (ClientIdentity) -> Unit) {
         Spacer(Modifier.height(24.dp))
         if (register) OutlinedTextField(fullName, { fullName = it }, label = { Text("Họ và tên") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(email, { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(password, { password = it }, label = { Text("Mật khẩu") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Mật khẩu") },
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { showPassword = !showPassword }) {
+                    Icon(
+                        imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (showPassword) "Ẩn mật khẩu" else "Hiện mật khẩu",
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (error != null) Text(error!!, color = Color(0xFF9C3B2F), modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(14.dp))
         Button(enabled = !loading, onClick = { scope.launch { loading = true; error = null; runCatching { if (register) api.register(email, fullName, password) else api.login(email, password) }.onSuccess { onLogin(it) }.onFailure { error = if (it is ApiException) it.message else "Không thể kết nối backend" }; loading = false } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF145D50))) { Text(if (loading) "Đang kết nối…" else if (register) "Tạo tài khoản" else "Đăng nhập") }

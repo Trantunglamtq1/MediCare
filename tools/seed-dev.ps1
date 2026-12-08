@@ -1,7 +1,7 @@
 param(
     [string]$BaseUrl = 'http://localhost:8080',
-    [string]$PatientEmail = 'patient.demo@example.invalid',
-    [string]$PatientPassword = 'Demo-patient-password-123!',
+    [string]$PatientEmail = 'patient@local.test',
+    [string]$PatientPassword = 'Patient@1234',
     [string]$PatientName = 'Demo Patient',
     [string]$AdminEmail = $env:MEDICARE_ADMIN_EMAIL,
     [string]$AdminPassword = $env:MEDICARE_ADMIN_PASSWORD

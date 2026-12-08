@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,8 +52,8 @@ fun HomeScreen(userName: String, onHealthClick: () -> Unit, onSearchDoctors: () 
 }
 
 @Composable
-private fun QuickCard(icon: String, title: String, subtitle: String, onClick: () -> Unit) {
-    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White), onClick = onClick) {
+private fun RowScope.QuickCard(icon: String, title: String, subtitle: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(16.dp)) { Text(icon, color = Color(0xFF237D6C)); Text(title, style = MaterialTheme.typography.titleMedium); Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF788782)) }
     }
 }

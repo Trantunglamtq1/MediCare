@@ -4,6 +4,7 @@
         android:allowBackup="false"
         android:label="MediCare"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.MediCare">
         <activity
             android:name=".MainActivity"
