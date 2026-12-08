@@ -20,7 +20,7 @@ public class JpaHealthMetricStore implements HealthMetricRepository {
     @Transactional
     public HealthMetric create(long patientId, HealthMetricMeasurement measurement, long now) {
         em.createNativeQuery("insert into health_metrics(patient_id,metric_type,value_primary,value_secondary,unit,measured_at,note,version,visible,created_at,updated_at) " +
-                        "values(?1,?2,?3,?4,?5,?6,?7,0,1,?8,?8)")
+                        "values((select id from patients where user_id=?1),?2,?3,?4,?5,?6,?7,0,1,?8,?8)")
                 .setParameter(1, patientId).setParameter(2, measurement.metricType()).setParameter(3, measurement.valuePrimary())
                 .setParameter(4, measurement.valueSecondary()).setParameter(5, measurement.unit()).setParameter(6, measurement.measuredAt())
                 .setParameter(7, measurement.note()).setParameter(8, now).executeUpdate();
@@ -32,7 +32,7 @@ public class JpaHealthMetricStore implements HealthMetricRepository {
 
     @Override
     public HealthMetricPage list(long patientId, HealthMetricFilter filter, int page, int size) {
-        StringBuilder sql = new StringBuilder("select id,patient_id,metric_type,value_primary,value_secondary,unit,measured_at,note,version,visible,created_at,updated_at from health_metrics where patient_id=?1 and visible=1");
+        StringBuilder sql = new StringBuilder("select id,patient_id,metric_type,value_primary,value_secondary,unit,measured_at,note,version,visible,created_at,updated_at from health_metrics where patient_id=(select id from patients where user_id=?1) and visible=1");
         if (filter.metricType() != null) sql.append(" and metric_type=?2");
         if (filter.from() != null) sql.append(" and measured_at>=?3");
         if (filter.to() != null) sql.append(" and measured_at<=?4");
@@ -43,7 +43,7 @@ public class JpaHealthMetricStore implements HealthMetricRepository {
         if (filter.to() != null) query.setParameter(4, filter.to());
         List<?> rows = query.setFirstResult(page * size).setMaxResults(size).getResultList();
         List<HealthMetric> items = rows.stream().map(row -> metric((Object[]) row)).toList();
-        StringBuilder countSql = new StringBuilder("select count(*) from health_metrics where patient_id=?1 and visible=1");
+        StringBuilder countSql = new StringBuilder("select count(*) from health_metrics where patient_id=(select id from patients where user_id=?1) and visible=1");
         if (filter.metricType() != null) countSql.append(" and metric_type=?2");
         if (filter.from() != null) countSql.append(" and measured_at>=?3");
         if (filter.to() != null) countSql.append(" and measured_at<=?4");
@@ -56,7 +56,7 @@ public class JpaHealthMetricStore implements HealthMetricRepository {
 
     @Override
     public Optional<HealthMetric> find(long patientId, long id) {
-        List<?> rows = em.createNativeQuery(select() + " where patient_id=?1 and id=?2 and visible=1")
+        List<?> rows = em.createNativeQuery(select() + " where patient_id=(select id from patients where user_id=?1) and id=?2 and visible=1")
                 .setParameter(1, patientId).setParameter(2, id).getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(metric((Object[]) rows.getFirst()));
     }
@@ -67,7 +67,7 @@ public class JpaHealthMetricStore implements HealthMetricRepository {
         HealthMetric current = readAny(patientId, id);
         if (!current.visible()) throw new HealthMetricFailure("CONFLICT");
         int changed = em.createNativeQuery("update health_metrics set metric_type=?1,value_primary=?2,value_secondary=?3,unit=?4,measured_at=?5,note=?6,version=version+1,updated_at=?7 " +
-                        "where id=?8 and patient_id=?9 and visible=1 and version=?10")
+                        "where id=?8 and patient_id=(select id from patients where user_id=?9) and visible=1 and version=?10")
                 .setParameter(1, measurement.metricType()).setParameter(2, measurement.valuePrimary()).setParameter(3, measurement.valueSecondary())
                 .setParameter(4, measurement.unit()).setParameter(5, measurement.measuredAt()).setParameter(6, measurement.note())
                 .setParameter(7, now).setParameter(8, id).setParameter(9, patientId).setParameter(10, version).executeUpdate();
@@ -82,7 +82,7 @@ public class JpaHealthMetricStore implements HealthMetricRepository {
     public HealthMetric hide(long patientId, long id, long now) {
         HealthMetric current = readAny(patientId, id);
         if (!current.visible()) return current;
-        int changed = em.createNativeQuery("update health_metrics set visible=0,version=version+1,updated_at=?1 where id=?2 and patient_id=?3 and visible=1 and version=?4")
+        int changed = em.createNativeQuery("update health_metrics set visible=0,version=version+1,updated_at=?1 where id=?2 and patient_id=(select id from patients where user_id=?3) and visible=1 and version=?4")
                 .setParameter(1, now).setParameter(2, id).setParameter(3, patientId).setParameter(4, current.version()).executeUpdate();
         if (changed != 1) throw new HealthMetricFailure("CONFLICT");
         revision(id, current.version() + 1, "hidden", current.measurement(), patientId, now);
@@ -91,7 +91,7 @@ public class JpaHealthMetricStore implements HealthMetricRepository {
     }
 
     private HealthMetric readAny(long patientId, long id) {
-        List<?> rows = em.createNativeQuery(select() + " where patient_id=?1 and id=?2")
+        List<?> rows = em.createNativeQuery(select() + " where patient_id=(select id from patients where user_id=?1) and id=?2")
                 .setParameter(1, patientId).setParameter(2, id).getResultList();
         if (rows.isEmpty()) throw new HealthMetricFailure("NOT_FOUND");
         return metric((Object[]) rows.getFirst());
