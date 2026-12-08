@@ -42,5 +42,6 @@ class NotificationDeliveryTests {
         public List<PendingNotification> due(long now, int limit) { return List.of(notification); }
         public void markSent(long id, String reference, long now) { sent = true; }
         public void markFailed(long id, String error, long nextAttemptAt, long now) { failed = true; lastError = error; nextAttempt = nextAttemptAt; }
+        public void cancelPending(String dedupKey, long now) {}
     }
 }

@@ -58,7 +58,7 @@ public class JpaNotificationStore implements NotificationRepository {
 
     @Override
     public List<PendingNotification> due(long now, int limit) {
-        return ((List<?>) em.createNativeQuery("select id,user_id,channel,title,body,attempts from notifications where status='pending' and scheduled_at<=?1 and attempts<3 order by scheduled_at,id limit ?2")
+        return ((List<?>) em.createNativeQuery("select id,user_id,channel,title,body,attempts from notifications where status='pending' and cancelled_at is null and scheduled_at<=?1 and attempts<3 order by scheduled_at,id limit ?2")
                 .setParameter(1, now).setParameter(2, limit).getResultList()).stream().map(row -> {
                     Object[] r = (Object[]) row;
                     return new PendingNotification(((Number) r[0]).longValue(), ((Number) r[1]).longValue(), (String) r[2], (String) r[3], (String) r[4], ((Number) r[5]).intValue());
@@ -78,6 +78,14 @@ public class JpaNotificationStore implements NotificationRepository {
     public void markFailed(long id, String error, long nextAttemptAt, long now) {
         em.createNativeQuery("update notifications set status=case when attempts+1>=3 then 'failed' else 'pending' end,attempts=attempts+1,last_error=?,scheduled_at=?,updated_at=? where id=? and status='pending'")
                 .setParameter(1, error).setParameter(2, nextAttemptAt).setParameter(3, now).setParameter(4, id).executeUpdate();
+        em.flush();
+    }
+
+    @Override
+    @Transactional
+    public void cancelPending(String dedupKey, long now) {
+        em.createNativeQuery("update notifications set cancelled_at=?1,updated_at=?1 where dedup_key=?2 and status='pending' and cancelled_at is null")
+                .setParameter(1, now).setParameter(2, dedupKey).executeUpdate();
         em.flush();
     }
 

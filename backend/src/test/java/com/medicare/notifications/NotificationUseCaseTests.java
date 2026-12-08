@@ -58,5 +58,6 @@ class NotificationUseCaseTests {
         public List<PendingNotification> due(long now, int limit) { return List.of(); }
         public void markSent(long id, String reference, long now) {}
         public void markFailed(long id, String error, long nextAttemptAt, long now) {}
+        public void cancelPending(String dedupKey, long now) {}
     }
 }

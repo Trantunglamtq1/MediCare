@@ -12,4 +12,5 @@ public interface NotificationRepository {
     List<PendingNotification> due(long now, int limit);
     void markSent(long id, String providerReference, long now);
     void markFailed(long id, String error, long nextAttemptAt, long now);
+    void cancelPending(String dedupKey, long now);
 }
