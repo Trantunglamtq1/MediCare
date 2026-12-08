@@ -44,7 +44,10 @@ python -m unittest discover -s database/tests -v
 
 Có thể mở tệp `.sqlite` bằng công cụ xem SQLite. Nếu chạy SQL thủ công, phải bật
 `PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON;` và quản lý transaction phù hợp.
-Migration không tự thiết lập các PRAGMA kết nối; sử dụng manage.py là cách khuyến nghị.
+Migration không tự thiết lập các PRAGMA kết nối; backend cấu hình chúng trên từng kết nối.
+`manage.py` chỉ quản lý database legacy. Sau khi backend tiếp quản bằng Flyway, công cụ
+Python từ chối `init`/`demo` trên file đó; `check` vẫn dùng được. Dừng mọi writer và thử trên
+bản sao trước khi tiếp quản; xem [hướng dẫn backend](../backend/README.md).
 
 ## Quy ước
 

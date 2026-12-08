@@ -1,0 +1,32 @@
+FROM maven:3.9-eclipse-temurin-25 AS build
+
+WORKDIR /workspace
+COPY backend/pom.xml backend/mvnw /workspace/backend/
+COPY backend/.mvn /workspace/backend/.mvn
+COPY database/migrations /workspace/database/migrations
+
+WORKDIR /workspace/backend
+RUN chmod +x mvnw && ./mvnw -B -ntp dependency:go-offline
+
+COPY backend/src /workspace/backend/src
+RUN ./mvnw -B -ntp -DskipTests package
+
+FROM eclipse-temurin:25-jre
+
+ENV MEDICARE_BIND_ADDRESS=0.0.0.0 \
+    PORT=8080 \
+    MEDICARE_DB_PATH=/var/lib/medicare/medicare.sqlite \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -Djava.io.tmpdir=/tmp"
+
+RUN useradd --system --uid 10001 --create-home medicare \
+    && mkdir -p /app /var/lib/medicare \
+    && chown -R medicare:medicare /app /var/lib/medicare
+
+WORKDIR /app
+COPY --from=build /workspace/backend/target/medicare-backend-*.jar /app/medicare-backend.jar
+RUN chown medicare:medicare /app/medicare-backend.jar
+
+USER medicare
+VOLUME ["/var/lib/medicare"]
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/medicare-backend.jar"]

@@ -60,6 +60,8 @@ def migrate(db, migrations=ROOT / 'migrations'):
     try:
         db.execute('BEGIN IMMEDIATE')
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if 'flyway_schema_history' in tables:
+            raise ValueError('Flyway owns this database; use the backend to manage migrations')
         if tables and 'schema_migrations' not in tables:
             raise ValueError('Refusing to adopt an existing unversioned database')
         db.execute('''CREATE TABLE IF NOT EXISTS schema_migrations(
@@ -111,7 +113,7 @@ def check(db):
     if integrity != [('ok',)] or violations:
         raise ValueError(f'Integrity failure: {integrity}; foreign key violations: {violations}')
     version = db.execute('PRAGMA user_version').fetchone()[0]
-    if not version or not db.execute("SELECT 1 FROM sqlite_master WHERE name='schema_migrations'").fetchone():
+    if not version or not db.execute("SELECT 1 FROM sqlite_master WHERE name IN ('schema_migrations','flyway_schema_history')").fetchone():
         raise ValueError('Not an initialized MediCare database')
     tables = db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchone()[0]
     views = db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='view'").fetchone()[0]
