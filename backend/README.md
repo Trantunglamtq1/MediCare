@@ -1,12 +1,12 @@
 # MediCare backend
 
-Requires JDK 21. Maven Wrapper downloads Maven 3.9.9 on first use. No local Spec Kit files
+Requires JDK 25 (the current Java LTS). Maven Wrapper downloads Maven 3.9.9 on first use. No local Spec Kit files
 or business documents are needed to build and run.
 
 From `backend/`:
 
 ```powershell
-# JAVA_HOME must point to your JDK 21 installation.
+# JAVA_HOME must point to your JDK 25 installation.
 .\mvnw.cmd -B -ntp clean verify
 $env:MEDICARE_DB_PATH='E:\Medicare\database\data\backend-local.sqlite'
 java -jar target/medicare-backend-0.1.0-SNAPSHOT.jar

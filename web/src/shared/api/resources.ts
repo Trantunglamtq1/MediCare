@@ -26,6 +26,42 @@ export function markNotificationRead(id: number) {
   return request<ResourceValue>(`/api/v1/me/notifications/${id}/read`, { method: 'PATCH' })
 }
 
+export function getAppointmentReminderSettings() {
+  return request<ResourceValue>('/api/v1/me/reminder-settings/appointments')
+}
+
+export function updateAppointmentReminderSettings(payload: ResourceValue) {
+  return request<ResourceValue>('/api/v1/me/reminder-settings/appointments', { method: 'PUT', body: JSON.stringify(payload) })
+}
+
+export function listMedicationReminders(page = 0, size = 20) {
+  return request<ResourceValue>(`/api/v1/me/medication-reminders?page=${page}&size=${size}`)
+}
+
+export function createMedicationReminder(payload: ResourceValue) {
+  return request<ResourceValue>('/api/v1/me/medication-reminders', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function updateMedicationReminder(id: number, payload: ResourceValue) {
+  return request<ResourceValue>(`/api/v1/me/medication-reminders/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
+export function stopMedicationReminder(id: number) {
+  return request<ResourceValue>(`/api/v1/me/medication-reminders/${id}`, { method: 'DELETE' })
+}
+
+export function recordMedicationIntake(id: number, payload: ResourceValue) {
+  return request<ResourceValue>(`/api/v1/me/medication-reminders/${id}/intakes`, { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function getNotificationPreferences() {
+  return request<ResourceValue>('/api/v1/me/notification-preferences')
+}
+
+export function updateNotificationPreferences(payload: ResourceValue) {
+  return request<ResourceValue>('/api/v1/me/notification-preferences', { method: 'PATCH', body: JSON.stringify(payload) })
+}
+
 function isRecord(value: unknown): value is ResourceValue {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

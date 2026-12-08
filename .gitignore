@@ -43,6 +43,7 @@ coverage/
 TestResults/
 *.log
 *.tmp
+*.tsbuildinfo
 
 # Android machine-specific settings
 local.properties
@@ -78,3 +79,5 @@ database/data/
 # Clean Architecture source packages named "out" are not build output.
 !/backend/src/**/out/
 !/backend/src/**/out/**
+
+.fake

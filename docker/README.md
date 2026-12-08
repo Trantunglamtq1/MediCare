@@ -26,3 +26,11 @@ MEDICARE_ADMIN_NAME=MediCare Admin
 
 Android is a native client and is not a Docker runtime. Its containerized build
 is deferred until the repository has an Android SDK and Gradle wrapper policy.
+
+The repository does not ship a shared default password. Test accounts must be
+created in the local database: bootstrap the first admin, register a patient, and
+provision a doctor through the admin API after valid specialty and clinic records
+exist. Login is handled by the web and Android clients through `/api/v1/auth/login`
+and the session token is sent as a Bearer header. The disabled users in
+`database/seeds/demo.sql` and the accounts named in Java HTTP tests are synthetic
+fixtures, not Docker login accounts.
