@@ -13,7 +13,7 @@ import {
   type PublicClinic,
   type PublicDoctor,
 } from '../../shared/api/patient'
-import { formatTimeRange, formatVnd, statusLabel } from '../../shared/format'
+import { depositStatusLabel, formatTimeRange, formatVnd, statusLabel } from '../../shared/format'
 import { DetailGrid, Drawer, EmptyCard, ErrorCard, LoadingCard, PageHeader, StatusPill, Toast } from '../../shared/components/UiPrimitives'
 import {
   getPatientDepositSettings,
@@ -35,6 +35,7 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
   const [clinics, setClinics] = useState<PublicClinic[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [toast, setToast] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [showBooking, setShowBooking] = useState(openBookingByDefault || Boolean(preselectedDoctorId))
@@ -91,12 +92,13 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
 
   async function handleCancel(appt: PatientAppointment) {
     if (!window.confirm(`Xác nhận huỷ lịch hẹn ${appt.code}?`)) return
+    setActionError('')
     try {
       await cancelPatientAppointment(appt.id, appt.version)
       setToast('Đã huỷ lịch hẹn thành công.')
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể huỷ lịch hẹn.')
+      setActionError(cause instanceof Error ? cause.message : 'Không thể huỷ lịch hẹn.')
     }
   }
 
@@ -114,6 +116,7 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
       />
 
       <Toast message={toast} onClose={() => setToast('')} />
+      {actionError && <div className="form-error" role="alert">{actionError}</div>}
 
       {showBooking && (
         <BookingPanel
@@ -189,7 +192,10 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
               </thead>
               <tbody>
                 {filtered.map((appt) => {
-                  const canModify = ['booked', 'pending', 'pending_confirmation', 'requested', 'confirmed'].includes(appt.status.toLowerCase())
+                  const nowSec = Math.floor(Date.now() / 1000)
+                  const canModify =
+                    ['booked', 'pending', 'pending_confirmation', 'requested', 'confirmed'].includes(appt.status.toLowerCase()) &&
+                    appt.startsAt > nowSec
                   const dep = depositByAppointment.get(appt.id)
                   return (
                     <tr key={appt.id}>
@@ -202,7 +208,9 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
                         {dep ? (
                           <div>
                             <strong>{formatVnd(dep.amountMinor)}</strong>
-                            <div className="sub-cell"><StatusPill status={dep.status} /></div>
+                            <div className="sub-cell">
+                              <StatusPill status={dep.status} label={depositStatusLabel(dep.status)} />
+                            </div>
                           </div>
                         ) : (
                           <span className="sub-cell">Chưa đặt cọc</span>
@@ -215,7 +223,7 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
                           {canModify && (!dep || ['expired', 'cancelled', 'refunded'].includes(dep.status)) && (
                             <button className="link-button" onClick={() => setCreateDepositFor(appt)}>Đặt cọc QR</button>
                           )}
-                          {dep && ['pending', 'paid'].includes(dep.status) && (
+                          {dep && (
                             <button className="link-button" onClick={() => setActiveDeposit(dep)}>
                               {dep.status === 'pending' ? 'Mở mã QR' : 'Biên lai'}
                             </button>
@@ -289,6 +297,11 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
               setActiveDeposit(updated)
               setToast(updated.status === 'paid' ? 'Thanh toán đặt cọc thành công!' : 'Đã cập nhật đặt cọc.')
               void load()
+            }}
+            onCreateNew={() => {
+              const target = appointments.find((a) => a.id === activeDeposit.appointmentId)
+              setActiveDeposit(null)
+              if (target) setCreateDepositFor(target)
             }}
           />
         </Drawer>
@@ -496,22 +509,42 @@ function RescheduleDrawer({
   onDone: () => Promise<void>
 }) {
   const [slots, setSlots] = useState<AvailabilitySlot[]>([])
+  const [selectedDate, setSelectedDate] = useState('')
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const dateKeyOf = (epochSec: number) =>
+    new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(epochSec * 1000))
+
   useEffect(() => {
     setLoading(true)
     void listDoctorAvailability(appointment.doctorId)
       .then((list) => {
-        setSlots(list)
-        setSelectedId(list[0]?.id ?? null)
+        const filtered = list.filter((s) => s.id !== appointment.shiftId)
+        setSlots(filtered)
+        const firstDate = filtered[0] ? dateKeyOf(filtered[0].startsAt) : ''
+        setSelectedDate(firstDate)
+        setSelectedId(filtered[0]?.id ?? null)
       })
       .catch((cause) => setError(cause instanceof Error ? cause.message : 'Không thể tải lịch trống.'))
       .finally(() => setLoading(false))
-  }, [appointment.doctorId])
+  }, [appointment.doctorId, appointment.shiftId])
 
+  const groupedDates = useMemo(() => {
+    const map = new Map<string, AvailabilitySlot[]>()
+    slots.forEach((slot) => {
+      const key = dateKeyOf(slot.startsAt)
+      const list = map.get(key) ?? []
+      list.push(slot)
+      map.set(key, list)
+    })
+    return map
+  }, [slots])
+
+  const dateKeys = [...groupedDates.keys()]
+  const daySlots = groupedDates.get(selectedDate) ?? []
   const selected = slots.find((s) => s.id === selectedId)
 
   async function handleSubmit(event: FormEvent) {
@@ -541,20 +574,40 @@ function RescheduleDrawer({
         {error && <div className="form-error">{error}</div>}
         {loading && <LoadingCard text="Đang tìm khung giờ trống khác..." />}
         {!loading && slots.length === 0 && <p>Hiện không có khung giờ trống khác cho bác sĩ này.</p>}
-        {!loading && slots.length > 0 && (
-          <div className="slot-grid">
-            {slots.map((slot) => (
-              <button
-                type="button"
-                key={slot.id}
-                className={`slot ${selectedId === slot.id ? 'selected' : ''}`}
-                onClick={() => setSelectedId(slot.id)}
-              >
-                <div>{formatTimeRange(slot.startsAt, slot.endsAt)}</div>
-                <small>{clinicMap.get(slot.clinicId)?.name ?? `Cơ sở #${slot.clinicId}`}</small>
-              </button>
-            ))}
-          </div>
+        {!loading && dateKeys.length > 0 && (
+          <>
+            <div className="date-pills">
+              {dateKeys.map((day) => (
+                <button
+                  type="button"
+                  key={day}
+                  className={`date-pill ${selectedDate === day ? 'selected' : ''}`}
+                  onClick={() => {
+                    setSelectedDate(day)
+                    setSelectedId(groupedDates.get(day)?.[0]?.id ?? null)
+                  }}
+                >
+                  {day} <small>({groupedDates.get(day)?.length ?? 0} ca)</small>
+                </button>
+              ))}
+            </div>
+            <div className="slot-grid">
+              {daySlots.map((slot) => {
+                const timePart = formatTimeRange(slot.startsAt, slot.endsAt).split('· ')[1] ?? formatTimeRange(slot.startsAt, slot.endsAt)
+                return (
+                  <button
+                    type="button"
+                    key={slot.id}
+                    className={`slot ${selectedId === slot.id ? 'selected' : ''}`}
+                    onClick={() => setSelectedId(slot.id)}
+                  >
+                    <div>{timePart}</div>
+                    <small>{clinicMap.get(slot.clinicId)?.name ?? `Cơ sở #${slot.clinicId}`}</small>
+                  </button>
+                )
+              })}
+            </div>
+          </>
         )}
         <div className="drawer-actions">
           <button type="button" className="button secondary" onClick={onClose}>

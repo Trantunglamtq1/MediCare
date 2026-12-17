@@ -12,6 +12,7 @@ import {
   type PrescriptionItem,
 } from '../../shared/api/patient'
 import { formatDateTime, formatIsoDate, weekdaysLabel } from '../../shared/format'
+import { latestDueScheduledEpoch } from '../../shared/medicationSchedule'
 import { Drawer, EmptyCard, ErrorCard, LoadingCard, PageHeader, StatusPill, Toast } from '../../shared/components/UiPrimitives'
 
 export default function PatientMedicationRemindersPage() {
@@ -19,6 +20,7 @@ export default function PatientMedicationRemindersPage() {
   const [prescribedItems, setPrescribedItems] = useState<PrescriptionItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [toast, setToast] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [editPlan, setEditPlan] = useState<MedicationReminderPlan | null>(null)
@@ -46,22 +48,33 @@ export default function PatientMedicationRemindersPage() {
   }, [])
 
   async function handleIntake(plan: MedicationReminderPlan, status: 'taken' | 'skipped') {
+    setActionError('')
+    const dueEpoch = latestDueScheduledEpoch(plan)
+    if (dueEpoch === null) {
+      setActionError(`Chưa đến khung giờ uống thuốc nào của kế hoạch ${plan.medicationName} để ghi nhận.`)
+      return
+    }
     try {
-      await recordMedicationIntake(plan.id, { scheduledAt: Math.floor(Date.now() / 1000), status })
-      setToast(status === 'taken' ? `Đã ghi nhận đã uống ${plan.medicationName}.` : `Đã ghi nhận bỏ qua liều ${plan.medicationName}.`)
+      await recordMedicationIntake(plan.id, { scheduledAt: dueEpoch, status })
+      setToast(
+        status === 'taken'
+          ? `Đã ghi nhận đã uống ${plan.medicationName} (liều ${formatDateTime(dueEpoch)}).`
+          : `Đã ghi nhận bỏ qua liều ${plan.medicationName} (${formatDateTime(dueEpoch)}).`,
+      )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể ghi nhận lần uống.')
+      setActionError(cause instanceof Error ? cause.message : 'Không thể ghi nhận lần uống.')
     }
   }
 
   async function handleStop(plan: MedicationReminderPlan) {
     if (!window.confirm(`Dừng kế hoạch nhắc cho ${plan.medicationName}? Lịch sử đã uống vẫn được giữ nguyên.`)) return
+    setActionError('')
     try {
       await stopMedicationReminder(plan.id)
       setToast('Đã dừng kế hoạch nhắc uống thuốc.')
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể dừng kế hoạch nhắc.')
+      setActionError(cause instanceof Error ? cause.message : 'Không thể dừng kế hoạch nhắc.')
     }
   }
 
@@ -79,6 +92,7 @@ export default function PatientMedicationRemindersPage() {
       />
 
       <Toast message={toast} onClose={() => setToast('')} />
+      {actionError && <div className="form-error" role="alert">{actionError}</div>}
 
       {loading && <LoadingCard text="Đang tải kế hoạch uống thuốc..." />}
       {!loading && error && <ErrorCard message={error} onRetry={() => void load()} />}
@@ -110,7 +124,7 @@ export default function PatientMedicationRemindersPage() {
               </thead>
               <tbody>
                 {plans.map((plan) => {
-                  const isStopped = plan.status.toLowerCase() === 'stopped'
+                  const isStopped = ['stopped', 'completed'].includes(plan.status.toLowerCase())
                   return (
                     <tr key={plan.id}>
                       <td>
@@ -293,23 +307,55 @@ function EditPlanDrawer({
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
-  const [localTime, setLocalTime] = useState(plan.times[0]?.localTime ?? '08:00')
+  const [times, setTimes] = useState(
+    plan.times.length > 0 ? plan.times.map((t) => ({ ...t })) : [{ localTime: '08:00', weekdaysMask: 127 }],
+  )
+  const [newTime, setNewTime] = useState('')
   const [endsOn, setEndsOn] = useState(plan.endsOn ?? '')
   const [status, setStatus] = useState(plan.status)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  function addTime() {
+    const trimmed = newTime.trim()
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed)) {
+      setError('Giờ uống phải theo định dạng HH:mm (ví dụ 20:00).')
+      return
+    }
+    if (times.some((t) => t.localTime === trimmed)) {
+      setError(`Khung giờ ${trimmed} đã tồn tại.`)
+      return
+    }
+    setError('')
+    setTimes((prev) => [...prev, { localTime: trimmed, weekdaysMask: prev[0]?.weekdaysMask ?? 127 }])
+    setNewTime('')
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
+    if (times.length === 0 || times.some((t) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.localTime.trim()))) {
+      setError('Vui lòng nhập ít nhất một khung giờ hợp lệ (HH:mm).')
+      return
+    }
+    const normalizedTimes = times.map((t) => ({ localTime: t.localTime.trim(), weekdaysMask: t.weekdaysMask }))
+    const scheduleChanged =
+      (endsOn || null) !== (plan.endsOn ?? null) ||
+      normalizedTimes.length !== plan.times.length ||
+      normalizedTimes.some((t, i) => t.localTime !== plan.times[i]?.localTime || t.weekdaysMask !== plan.times[i]?.weekdaysMask)
+
     setSaving(true)
     setError('')
     try {
       await updateMedicationReminder(plan.id, {
-        startsOn: plan.startsOn,
-        endsOn: endsOn || null,
-        timezone: plan.timezone,
+        ...(scheduleChanged
+          ? {
+              startsOn: plan.startsOn,
+              endsOn: endsOn || null,
+              timezone: plan.timezone,
+              times: normalizedTimes,
+            }
+          : {}),
         status,
-        times: [{ localTime, weekdaysMask: plan.times[0]?.weekdaysMask ?? 127 }],
       })
       await onSaved()
     } catch (cause) {
@@ -323,10 +369,38 @@ function EditPlanDrawer({
     <Drawer eyebrow="ĐIỀU CHỈNH KẾ HOẠCH" title={plan.medicationName} onClose={onClose}>
       <form className="metric-form drawer-form" onSubmit={handleSubmit}>
         {error && <div className="form-error">{error}</div>}
-        <label>
-          Giờ uống
-          <input type="time" required value={localTime} onChange={(event) => setLocalTime(event.target.value)} />
-        </label>
+        <div>
+          <span className="eyebrow">CÁC KHUNG GIỜ UỐNG</span>
+          <div className="item-card-list" style={{ marginTop: 8 }}>
+            {times.map((slot, index) => (
+              <div key={index} className="row-actions" style={{ alignItems: 'center' }}>
+                <input
+                  type="time"
+                  required
+                  value={slot.localTime}
+                  onChange={(event) =>
+                    setTimes((prev) => prev.map((item, i) => (i === index ? { ...item, localTime: event.target.value } : item)))
+                  }
+                />
+                {times.length > 1 && (
+                  <button
+                    type="button"
+                    className="link-button danger-link"
+                    onClick={() => setTimes((prev) => prev.filter((_, i) => i !== index))}
+                  >
+                    Xoá
+                  </button>
+                )}
+              </div>
+            ))}
+            <div className="row-actions" style={{ alignItems: 'center' }}>
+              <input type="time" value={newTime} onChange={(event) => setNewTime(event.target.value)} aria-label="Thêm giờ mới" />
+              <button type="button" className="button secondary" onClick={addTime}>
+                + Thêm giờ
+              </button>
+            </div>
+          </div>
+        </div>
         <label>
           Ngày kết thúc <span className="optional">(tuỳ chọn)</span>
           <input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} />

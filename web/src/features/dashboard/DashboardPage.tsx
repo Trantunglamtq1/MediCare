@@ -50,22 +50,28 @@ export default function DashboardPage({ session, role }: { session: ClientSessio
         ])
         if (!active) return
         const now = Math.floor(Date.now() / 1000)
-        const upcoming = appts
-          .filter((a) => !['cancelled', 'rejected', 'completed'].includes(a.status.toLowerCase()) && a.endsAt >= now)
-          .sort((a, b) => a.startsAt - b.startsAt)[0]
+        const upcomingList = appts
+          .filter((a) => !['cancelled', 'canceled', 'rejected', 'completed', 'no_show'].includes(a.status.toLowerCase()) && a.endsAt >= now)
+          .sort((a, b) => a.startsAt - b.startsAt)
+        const upcoming = upcomingList[0]
         const unread = notifs.items.filter((n) => !n.readAt).length
         const activePlans = meds.items.filter((p) => p.status.toLowerCase() === 'active').length
         const latestMetric = metrics.items[0]
+        const latestMetricDisplay = latestMetric
+          ? latestMetric.valueSecondary !== null && latestMetric.valueSecondary !== undefined
+            ? `${latestMetric.valuePrimary}/${latestMetric.valueSecondary} ${latestMetric.unit}`
+            : `${latestMetric.valuePrimary} ${latestMetric.unit}`
+          : null
         setStats({
           card1Label: 'Lịch hẹn sắp tới',
-          card1Value: `${appts.filter((a) => !['cancelled', 'rejected'].includes(a.status.toLowerCase())).length}`,
+          card1Value: `${upcomingList.length}`,
           card1Sub: upcoming ? formatTimeRange(upcoming.startsAt, upcoming.endsAt) : 'Chưa có lịch hẹn sắp tới',
           card2Label: 'Kế hoạch uống thuốc',
           card2Value: `${activePlans} đang chạy`,
           card2Sub: `${meds.items.length} kế hoạch tổng cộng`,
           card3Label: 'Thông báo chưa đọc',
           card3Value: `${unread}`,
-          card3Sub: latestMetric ? `Chỉ số gần nhất: ${latestMetric.valuePrimary} ${latestMetric.unit}` : 'Chưa ghi nhận chỉ số',
+          card3Sub: latestMetricDisplay ? `Chỉ số gần nhất: ${latestMetricDisplay}` : 'Chưa ghi nhận chỉ số',
           nextTitle: upcoming ? 'Theo dõi lịch khám sắp tới' : 'Đặt lịch khám mới',
           nextDesc: upcoming
             ? `Mã lịch ${upcoming.code} · ${formatTimeRange(upcoming.startsAt, upcoming.endsAt)}`

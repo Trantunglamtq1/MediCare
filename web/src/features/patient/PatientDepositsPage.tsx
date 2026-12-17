@@ -7,7 +7,7 @@ import {
   type DepositSettings,
 } from '../../shared/api/deposits'
 import { listPatientAppointments, type PatientAppointment } from '../../shared/api/patient'
-import { formatDateTime, formatTimeRange, formatVnd } from '../../shared/format'
+import { depositStatusLabel, formatDateTime, formatTimeRange, formatVnd } from '../../shared/format'
 import { Drawer, EmptyCard, ErrorCard, LoadingCard, PageHeader, StatusPill, Toast } from '../../shared/components/UiPrimitives'
 import { DepositQrCard } from '../../shared/components/QrCodeCard'
 
@@ -21,6 +21,7 @@ export default function PatientDepositsPage() {
   const [toast, setToast] = useState('')
   const [selected, setSelected] = useState<DepositOrder | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  const [recreateApptId, setRecreateApptId] = useState<number | undefined>(undefined)
 
   async function load() {
     setLoading(true)
@@ -31,8 +32,9 @@ export default function PatientDepositsPage() {
         listPatientAppointments().catch(() => []),
         getPatientDepositSettings().catch(() => null),
       ])
+      const nowSec = Math.floor(Date.now() / 1000)
       setDeposits(depPage.items)
-      setAppointments(appts.filter((a) => ['booked', 'confirmed'].includes(a.status.toLowerCase())))
+      setAppointments(appts.filter((a) => ['booked', 'confirmed'].includes(a.status.toLowerCase()) && a.startsAt > nowSec))
       setSettings(cfg)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Không thể tải danh sách giao dịch đặt cọc.')
@@ -123,7 +125,7 @@ export default function PatientDepositsPage() {
                     <td>{dep.appointmentCode}</td>
                     <td><strong>{formatVnd(dep.amountMinor)}</strong></td>
                     <td>{dep.transferContent}</td>
-                    <td><StatusPill status={dep.status} /></td>
+                    <td><StatusPill status={dep.status} label={depositStatusLabel(dep.status)} /></td>
                     <td>{formatDateTime(dep.createdAt)}</td>
                     <td>
                       <button className="link-button" onClick={() => setSelected(dep)}>
@@ -141,11 +143,16 @@ export default function PatientDepositsPage() {
       {showCreate && (
         <CreateDepositDrawer
           appointments={appointments}
+          initialAppointmentId={recreateApptId}
           defaultAmount={settings?.defaultAmountMinor ?? 100000}
           expiryMinutes={settings?.expiryMinutes ?? 15}
-          onClose={() => setShowCreate(false)}
+          onClose={() => {
+            setShowCreate(false)
+            setRecreateApptId(undefined)
+          }}
           onCreated={async (created) => {
             setShowCreate(false)
+            setRecreateApptId(undefined)
             setSelected(created)
             setToast('Đã tạo mã VietQR đặt cọc thành công.')
             await load()
@@ -161,6 +168,11 @@ export default function PatientDepositsPage() {
               setSelected(updated)
               setToast(updated.status === 'paid' ? 'Đã xác nhận thanh toán đặt cọc thành công!' : 'Đã cập nhật trạng thái đặt cọc.')
               void load()
+            }}
+            onCreateNew={() => {
+              setRecreateApptId(selected.appointmentId)
+              setSelected(null)
+              setShowCreate(true)
             }}
           />
         </Drawer>
@@ -201,6 +213,10 @@ export function CreateDepositDrawer({
     const amt = Number(amount)
     if (!Number.isFinite(amt) || amt < 10000) {
       setError('Số tiền đặt cọc tối thiểu là 10.000 ₫.')
+      return
+    }
+    if (amt > 100000000) {
+      setError('Số tiền đặt cọc tối đa là 100.000.000 ₫.')
       return
     }
     setSaving(true)

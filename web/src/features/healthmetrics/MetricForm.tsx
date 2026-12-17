@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toDateTimeLocalInput } from '../../shared/format'
 import type { HealthMetricInput, MetricType } from './model'
 import { metricLabels, metricUnits } from './model'
 
@@ -8,13 +9,13 @@ type Props = {
   onSubmit: (input: HealthMetricInput) => Promise<void>
 }
 
-const nowLocal = () => new Date().toISOString().slice(0, 16)
+const nowLocal = () => toDateTimeLocalInput(Math.floor(Date.now() / 1000))
 
 export function MetricForm({ initial, onCancel, onSubmit }: Props) {
   const [type, setType] = useState<MetricType>(initial?.metricType ?? 'weight')
   const [primary, setPrimary] = useState(initial?.valuePrimary?.toString() ?? '')
   const [secondary, setSecondary] = useState(initial?.valueSecondary?.toString() ?? '')
-  const [date, setDate] = useState(initial ? new Date(initial.measuredAt * 1000).toISOString().slice(0, 16) : nowLocal())
+  const [date, setDate] = useState(initial ? toDateTimeLocalInput(initial.measuredAt) : nowLocal())
   const [note, setNote] = useState(initial?.note ?? '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)

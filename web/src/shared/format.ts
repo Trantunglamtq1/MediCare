@@ -56,6 +56,8 @@ export function sexLabel(sex?: string | null): string {
       return 'Nữ'
     case 'other':
       return 'Khác'
+    case 'unknown':
+      return 'Chưa xác định'
     case '':
       return 'Chưa cập nhật'
     default:
@@ -70,7 +72,7 @@ export function statusLabel(status?: string | null): string {
     case 'requested':
       return 'Chờ xác nhận'
     case 'pending':
-      return 'Chờ thanh toán'
+      return 'Đang chờ'
     case 'paid':
       return 'Đã thanh toán'
     case 'expired':
@@ -110,6 +112,7 @@ export function statusLabel(status?: string | null): string {
       return 'Đã bỏ qua'
     case 'scheduled':
       return 'Đã lên lịch'
+    case 'enqueued':
     case 'queued':
       return 'Đang chờ gửi'
     case 'sent':
@@ -125,6 +128,11 @@ export function statusLabel(status?: string | null): string {
     default:
       return status || '—'
   }
+}
+
+export function depositStatusLabel(status?: string | null): string {
+  if ((status ?? '').toLowerCase() === 'pending') return 'Chờ thanh toán'
+  return statusLabel(status)
 }
 
 export function statusTone(status?: string | null): 'good' | 'danger' | 'pending' {

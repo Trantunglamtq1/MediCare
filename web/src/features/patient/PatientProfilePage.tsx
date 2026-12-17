@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { getSession, saveSession } from '../../shared/api/http'
 import { getOwnProfile, updateOwnProfile, type PatientProfile } from '../../shared/api/patient'
 import { formatIsoDate, initials, sexLabel } from '../../shared/format'
 import { DetailGrid, Drawer, ErrorCard, LoadingCard, PageHeader, Toast } from '../../shared/components/UiPrimitives'
@@ -33,14 +34,25 @@ export default function PatientProfilePage() {
     setSaving(true)
     setFormError('')
     const data = new FormData(event.currentTarget)
-    const payload: Record<string, string> = {}
-    for (const key of ['fullName', 'birthDate', 'sex', 'phone', 'address']) {
-      const value = String(data.get(key) ?? '').trim()
-      if (value) payload[key] = value
+    const fullName = String(data.get('fullName') ?? '').trim()
+    const birthDate = String(data.get('birthDate') ?? '').trim()
+    const sex = String(data.get('sex') ?? '').trim()
+    const phone = String(data.get('phone') ?? '').trim()
+    const address = String(data.get('address') ?? '').trim()
+    const payload: Partial<Pick<PatientProfile, 'fullName' | 'birthDate' | 'sex' | 'phone' | 'address'>> = {
+      fullName,
+      birthDate: birthDate || null,
+      phone: phone || null,
+      address: address || null,
     }
+    if (sex) payload.sex = sex
     try {
       const updated = await updateOwnProfile(payload)
       setProfile(updated)
+      const currentSession = getSession()
+      if (currentSession && updated.fullName !== currentSession.fullName) {
+        saveSession({ ...currentSession, fullName: updated.fullName })
+      }
       setEditing(false)
       setToast('Đã cập nhật thông tin hồ sơ cá nhân.')
     } catch (cause) {
@@ -125,6 +137,7 @@ export default function PatientProfilePage() {
                   <option value="male">Nam</option>
                   <option value="female">Nữ</option>
                   <option value="other">Khác</option>
+                  <option value="unknown">Chưa xác định</option>
                 </select>
               </label>
             </div>

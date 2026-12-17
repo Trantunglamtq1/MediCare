@@ -3,19 +3,22 @@ import QRCode from 'qrcode'
 import {
   cancelPatientDeposit,
   confirmPatientDepositSandbox,
+  getPatientDeposit,
   type DepositOrder,
 } from '../api/deposits'
-import { formatDateTime, formatVnd } from '../format'
+import { depositStatusLabel, formatDateTime, formatVnd } from '../format'
 import { DetailGrid, StatusPill } from './UiPrimitives'
 
 export function DepositQrCard({
   deposit,
   allowPatientActions = true,
   onUpdated,
+  onCreateNew,
 }: {
   deposit: DepositOrder
   allowPatientActions?: boolean
   onUpdated?: (next: DepositOrder) => void
+  onCreateNew?: () => void
 }) {
   const [qrUrl, setQrUrl] = useState('')
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
@@ -39,13 +42,39 @@ export function DepositQrCard({
 
   useEffect(() => {
     if (deposit.status !== 'pending') return
-    const timer = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000)
-    return () => window.clearInterval(timer)
-  }, [deposit.status])
+    let active = true
+    let syncedExpiry = false
+    const tick = () => {
+      const now = Math.floor(Date.now() / 1000)
+      setNowSec(now)
+      if (now >= deposit.expiresAt && !syncedExpiry) {
+        syncedExpiry = true
+        window.clearInterval(timer)
+        if (allowPatientActions) {
+          void getPatientDeposit(deposit.id)
+            .then((refreshed) => {
+              if (active) onUpdated?.(refreshed)
+            })
+            .catch(() => {
+              // Keep local expired state if network refresh fails.
+            })
+        }
+      }
+    }
+    const timer = window.setInterval(tick, 1000)
+    tick()
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [deposit.id, deposit.status, deposit.expiresAt, allowPatientActions])
 
   const remaining = Math.max(0, deposit.expiresAt - nowSec)
   const mins = String(Math.floor(remaining / 60)).padStart(2, '0')
   const secs = String(remaining % 60).padStart(2, '0')
+  const isPendingActive = deposit.status === 'pending' && remaining > 0
+  const isExpired = deposit.status === 'expired' || (deposit.status === 'pending' && remaining <= 0)
+  const effectiveStatus = isExpired ? 'expired' : deposit.status
 
   async function copyContent() {
     await navigator.clipboard.writeText(deposit.transferContent)
@@ -87,18 +116,22 @@ export function DepositQrCard({
           <span className="eyebrow">VIETQR · {deposit.code}</span>
           <strong>{formatVnd(deposit.amountMinor)}</strong>
         </div>
-        <StatusPill status={deposit.status} />
+        <StatusPill status={effectiveStatus} label={depositStatusLabel(effectiveStatus)} />
       </div>
 
       {error && <div className="form-error">{error}</div>}
 
-      {deposit.status === 'pending' && (
+      {isPendingActive && (
         <div className="qr-canvas-wrap">
           {qrUrl ? <img src={qrUrl} alt={`Mã VietQR ${deposit.code}`} className="qr-image" /> : <div className="spinner" />}
-          <span className={`qr-countdown ${remaining === 0 ? 'expired' : ''}`}>
-            {remaining > 0 ? `Hết hạn sau ${mins}:${secs}` : 'Mã QR đã hết hạn'}
-          </span>
+          <span className="qr-countdown">{`Hết hạn sau ${mins}:${secs}`}</span>
           <small>Mở ứng dụng ngân hàng bất kỳ để quét mã VietQR hoặc chuyển khoản theo thông tin bên dưới.</small>
+        </div>
+      )}
+
+      {isExpired && (
+        <div className="form-error">
+          <strong>Mã QR đặt cọc đã hết hạn.</strong> Vui lòng tạo mã VietQR mới để tiếp tục đặt cọc cho lịch hẹn này.
         </div>
       )}
 
@@ -125,7 +158,7 @@ export function DepositQrCard({
         <button type="button" className="button secondary" onClick={() => void copyContent()}>
           {copied ? '✓ Đã sao chép nội dung CK' : 'Sao chép nội dung CK'}
         </button>
-        {allowPatientActions && deposit.status === 'pending' && remaining > 0 && (
+        {allowPatientActions && isPendingActive && (
           <>
             <button type="button" className="button primary" disabled={busy} onClick={() => void handleSandboxConfirm()}>
               {busy ? 'Đang xác nhận...' : 'Xác nhận đã chuyển khoản (Sandbox)'}
@@ -134,6 +167,11 @@ export function DepositQrCard({
               Huỷ yêu cầu cọc
             </button>
           </>
+        )}
+        {allowPatientActions && (isExpired || deposit.status === 'cancelled') && onCreateNew && (
+          <button type="button" className="button primary" onClick={onCreateNew}>
+            Tạo mã VietQR mới
+          </button>
         )}
       </div>
     </div>

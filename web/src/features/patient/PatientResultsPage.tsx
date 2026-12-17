@@ -178,7 +178,7 @@ export default function PatientResultsPage() {
                       <td className="note-cell">{order.notes || '—'}</td>
                       <td>{formatDate(order.createdAt)}</td>
                       <td>
-                        <button className="link-button" onClick={() => navigate('/booking')}>
+                        <button className="link-button" onClick={() => navigate(`/booking?doctorId=${order.doctorId}`)}>
                           Đặt lịch khám
                         </button>
                       </td>

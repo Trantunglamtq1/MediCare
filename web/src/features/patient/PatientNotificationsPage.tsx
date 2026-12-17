@@ -13,13 +13,33 @@ import {
 import { formatDateTime, notificationChannelLabel, notificationKindLabel } from '../../shared/format'
 import { EmptyCard, ErrorCard, LoadingCard, PageHeader, StatusPill, Tabs, Toast } from '../../shared/components/UiPrimitives'
 
+const DEVICE_CACHE_KEY = 'medicare.registered.devices'
+
+function loadCachedDevices(): NotificationDevice[] {
+  try {
+    const raw = sessionStorage.getItem(DEVICE_CACHE_KEY)
+    return raw ? (JSON.parse(raw) as NotificationDevice[]) : []
+  } catch {
+    return []
+  }
+}
+
+function saveCachedDevices(devices: NotificationDevice[]) {
+  try {
+    sessionStorage.setItem(DEVICE_CACHE_KEY, JSON.stringify(devices))
+  } catch {
+    // Ignore storage quota issues.
+  }
+}
+
 export default function PatientNotificationsPage() {
   const [tab, setTab] = useState<'inbox' | 'settings'>('inbox')
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null)
-  const [devices, setDevices] = useState<NotificationDevice[]>([])
+  const [devices, setDevices] = useState<NotificationDevice[]>(() => loadCachedDevices())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [toast, setToast] = useState('')
   const [saving, setSaving] = useState(false)
   const [platform, setPlatform] = useState('web')
@@ -44,12 +64,13 @@ export default function PatientNotificationsPage() {
   }, [])
 
   async function handleRead(id: number) {
+    setActionError('')
     try {
       await markNotificationRead(id)
       setToast('Đã đánh dấu thông báo đã đọc.')
       await load()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể cập nhật thông báo.')
+      setActionError(cause instanceof Error ? cause.message : 'Không thể cập nhật thông báo.')
     }
   }
 
@@ -57,7 +78,7 @@ export default function PatientNotificationsPage() {
     event.preventDefault()
     if (!prefs) return
     setSaving(true)
-    setError('')
+    setActionError('')
     try {
       const updated = await updateNotificationPreferences({
         inAppEnabled: prefs.inAppEnabled,
@@ -68,7 +89,7 @@ export default function PatientNotificationsPage() {
       setPrefs(updated)
       setToast('Đã lưu cài đặt kênh thông báo.')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể lưu cài đặt.')
+      setActionError(cause instanceof Error ? cause.message : 'Không thể lưu cài đặt.')
     } finally {
       setSaving(false)
     }
@@ -78,26 +99,35 @@ export default function PatientNotificationsPage() {
     event.preventDefault()
     if (!token.trim()) return
     setSaving(true)
-    setError('')
+    setActionError('')
     try {
       const created = await registerNotificationDevice({ platform, token: token.trim() })
-      setDevices((prev) => [...prev.filter((d) => d.id !== created.id), created])
+      setDevices((prev) => {
+        const next = [...prev.filter((d) => d.id !== created.id), created]
+        saveCachedDevices(next)
+        return next
+      })
       setToken('')
       setToast('Đã đăng ký thiết bị nhận thông báo.')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể đăng ký thiết bị.')
+      setActionError(cause instanceof Error ? cause.message : 'Không thể đăng ký thiết bị.')
     } finally {
       setSaving(false)
     }
   }
 
   async function handleRevokeDevice(id: number) {
+    setActionError('')
     try {
       await revokeNotificationDevice(id)
-      setDevices((prev) => prev.filter((d) => d.id !== id))
+      setDevices((prev) => {
+        const next = prev.filter((d) => d.id !== id)
+        saveCachedDevices(next)
+        return next
+      })
       setToast('Đã gỡ thiết bị nhận thông báo.')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể gỡ thiết bị.')
+      setActionError(cause instanceof Error ? cause.message : 'Không thể gỡ thiết bị.')
     }
   }
 
@@ -117,6 +147,7 @@ export default function PatientNotificationsPage() {
       />
 
       <Toast message={toast} onClose={() => setToast('')} />
+      {actionError && <div className="form-error" role="alert">{actionError}</div>}
 
       <Tabs
         active={tab}

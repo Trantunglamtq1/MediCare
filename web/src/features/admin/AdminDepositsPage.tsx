@@ -8,7 +8,7 @@ import {
   type DepositOrder,
   type DepositSettings,
 } from '../../shared/api/deposits'
-import { formatDateTime, formatVnd } from '../../shared/format'
+import { depositStatusLabel, formatDateTime, formatVnd } from '../../shared/format'
 import { Drawer, EmptyCard, ErrorCard, LoadingCard, PageHeader, StatusPill, Tabs, Toast } from '../../shared/components/UiPrimitives'
 import { DepositQrCard } from '../../shared/components/QrCodeCard'
 
@@ -191,7 +191,7 @@ export default function AdminDepositsPage() {
                         <td>{dep.appointmentCode}</td>
                         <td><strong>{formatVnd(dep.amountMinor)}</strong></td>
                         <td>{dep.transferContent}</td>
-                        <td><StatusPill status={dep.status} /></td>
+                        <td><StatusPill status={dep.status} label={depositStatusLabel(dep.status)} /></td>
                         <td>{formatDateTime(dep.createdAt)}</td>
                         <td>
                           <div className="row-actions">

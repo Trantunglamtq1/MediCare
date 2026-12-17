@@ -58,6 +58,7 @@ export function saveSession(session: ClientSession) {
 export function clearSession() {
   accessToken = null
   sessionStorage.removeItem(SESSION_KEY)
+  sessionStorage.removeItem('medicare.registered.devices')
   window.dispatchEvent(new Event('medicare-auth-changed'))
 }
 
@@ -80,7 +81,7 @@ const errorMessages: Record<string, string> = {
   UNSUPPORTED_MEDIA_TYPE: 'Định dạng dữ liệu không được hỗ trợ.',
   SHIFT_UNAVAILABLE: 'Khung giờ này không còn khả dụng.',
   IDEMPOTENCY_CONFLICT: 'Yêu cầu này đã được xử lý trước đó.',
-  INVALID_STATE: 'Trạng thái hiện tại không cho phép thao tác này.',
+  INVALID_STATE: 'Trạng thái hoặc thời điểm hiện tại không cho phép thao tác này (ví dụ: chỉ được huỷ hoặc đổi lịch trước giờ khám tối thiểu 24 giờ).',
   MIN_LEAD: 'Thời gian đặt lịch chưa đủ sớm.',
   CHANNEL_UNAVAILABLE: 'Kênh thông báo này hiện chưa khả dụng.',
   DEVICE_REQUIRED: 'Cần đăng ký thiết bị trước khi bật thông báo.',
@@ -111,7 +112,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
   if (!response.ok) {
-    if (response.status === 401) unauthorizedHandler?.()
+    if (response.status === 401 && !path.startsWith('/api/v1/auth/login') && !path.startsWith('/api/v1/auth/register')) {
+      unauthorizedHandler?.()
+    }
     let code: string | undefined
     try {
       const body = await response.json() as { message?: string; code?: string }
