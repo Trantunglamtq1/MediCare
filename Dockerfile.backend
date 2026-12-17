@@ -1,15 +1,13 @@
+# syntax=docker/dockerfile:1
 FROM maven:3.9-eclipse-temurin-25 AS build
 
 WORKDIR /workspace
-COPY backend/pom.xml backend/mvnw /workspace/backend/
-COPY backend/.mvn /workspace/backend/.mvn
+COPY backend/pom.xml /workspace/backend/pom.xml
 COPY database/migrations /workspace/database/migrations
+COPY backend/src /workspace/backend/src
 
 WORKDIR /workspace/backend
-RUN chmod +x mvnw && ./mvnw -B -ntp dependency:go-offline
-
-COPY backend/src /workspace/backend/src
-RUN ./mvnw -B -ntp -DskipTests package
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -DskipTests package
 
 FROM eclipse-temurin:25-jre
 
