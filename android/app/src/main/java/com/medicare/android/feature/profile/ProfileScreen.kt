@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.medicare.android.core.designsystem.MedicareColors
 import com.medicare.android.core.network.MedicareApiClient
 import com.medicare.android.core.network.PatientProfileDto
+import com.medicare.android.core.ui.DatePickerField
 import com.medicare.android.core.ui.ErrorState
 import com.medicare.android.core.ui.InfoRow
 import com.medicare.android.core.ui.LoadingState
@@ -231,10 +234,16 @@ private fun EditProfileDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MessageBanner(error, isError = true)
                 OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Họ và tên") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = birthDate, onValueChange = { birthDate = it }, label = { Text("Ngày sinh (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                DatePickerField(
+                    label = "Ngày sinh",
+                    isoDate = birthDate,
+                    onDateSelected = { birthDate = it },
+                    allowClear = true,
+                    maxDateUtcMillis = System.currentTimeMillis(),
+                )
                 Text("Giới tính", style = MaterialTheme.typography.labelSmall, color = MedicareColors.Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("male" to "Nam", "female" to "Nữ", "other" to "Khác").forEach { (code, label) ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("male" to "Nam", "female" to "Nữ", "other" to "Khác", "unknown" to "Chưa xác định")) { (code, label) ->
                         FilterChip(selected = sex.equals(code, ignoreCase = true), onClick = { sex = code }, label = { Text(label) })
                     }
                 }

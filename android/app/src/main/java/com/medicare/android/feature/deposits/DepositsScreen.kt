@@ -19,9 +19,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,6 +66,7 @@ import com.medicare.android.core.ui.QrCodeView
 import com.medicare.android.core.ui.ScreenHeader
 import com.medicare.android.core.ui.SectionDivider
 import com.medicare.android.core.ui.StatusPill
+import com.medicare.android.core.ui.saveQrBitmapToGallery
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -69,6 +74,7 @@ import java.util.Locale
 private const val MIN_DEPOSIT_MINOR = 10_000L
 private const val MAX_DEPOSIT_MINOR = 100_000_000L
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DepositsScreen(api: MedicareApiClient, onBack: () -> Unit) {
     var statusFilter by remember { mutableStateOf<String?>(null) }
@@ -124,27 +130,33 @@ fun DepositsScreen(api: MedicareApiClient, onBack: () -> Unit) {
                 title = "Chưa có giao dịch đặt cọc nào",
                 subtitle = "Bạn có thể tạo mã QR đặt cọc ngay sau khi đặt lịch hoặc từ màn hình Lịch hẹn.",
             )
-            else -> LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
+            else -> PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { refreshKey++ },
+                modifier = Modifier.fillMaxSize(),
             ) {
-                items(deposits, key = { it.id }) { dep ->
-                    MedicareCard(onClick = { selectedDeposit = dep }) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(dep.code, style = MaterialTheme.typography.labelMedium, color = MedicareColors.Muted)
-                            StatusPill(dep.status, MedicareFormatters.depositStatusLabel(dep.status))
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(deposits, key = { it.id }) { dep ->
+                        MedicareCard(onClick = { selectedDeposit = dep }) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(dep.code, style = MaterialTheme.typography.labelMedium, color = MedicareColors.Muted)
+                                StatusPill(dep.status, MedicareFormatters.depositStatusLabel(dep.status))
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                MedicareFormatters.formatVnd(dep.amountMinor),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MedicareColors.PrimaryDark,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text("Lịch hẹn: ${dep.appointmentCode}", style = MaterialTheme.typography.bodySmall, color = MedicareColors.DeepInk)
+                            Text("${dep.bankName} · ${dep.transferContent}", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Tạo lúc: ${MedicareFormatters.formatDateTime(dep.createdAt)}", style = MaterialTheme.typography.labelSmall, color = MedicareColors.Muted)
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            MedicareFormatters.formatVnd(dep.amountMinor),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MedicareColors.PrimaryDark,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text("Lịch hẹn: ${dep.appointmentCode}", style = MaterialTheme.typography.bodySmall, color = MedicareColors.DeepInk)
-                        Text("${dep.bankName} · ${dep.transferContent}", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Tạo lúc: ${MedicareFormatters.formatDateTime(dep.createdAt)}", style = MaterialTheme.typography.labelSmall, color = MedicareColors.Muted)
                     }
                 }
             }
@@ -296,14 +308,17 @@ fun DepositQrDialog(
     onCreateNew: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var deposit by remember(initialDeposit.id) { mutableStateOf(initialDeposit) }
     var nowSec by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     var busy by remember { mutableStateOf(false) }
+    var savingImage by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(deposit.id, deposit.status) {
+        var ticks = 0
         while (deposit.status == "pending") {
             nowSec = System.currentTimeMillis() / 1000
             if (nowSec >= deposit.expiresAt) {
@@ -314,6 +329,19 @@ fun DepositQrDialog(
                     }
                 break
             }
+            if (ticks > 0 && ticks % 5 == 0) {
+                runCatching { api.getDeposit(deposit.id) }
+                    .onSuccess { refreshed ->
+                        if (refreshed.status != deposit.status || refreshed.version != deposit.version) {
+                            deposit = refreshed
+                            onUpdated(refreshed)
+                            if (refreshed.status == "paid") {
+                                message = "Thanh toán đặt cọc đã được hệ thống xác nhận!"
+                            }
+                        }
+                    }
+            }
+            ticks++
             delay(1000)
         }
     }
@@ -350,12 +378,30 @@ fun DepositQrDialog(
                         shape = RoundedCornerShape(99.dp),
                     ) {
                         Text(
-                            text = "Mã QR hết hạn sau $countdownText",
+                            text = "Mã QR hết hạn sau $countdownText · Tự động cập nhật",
                             color = MedicareColors.PrimaryDark,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         )
+                    }
+                    OutlinedButton(
+                        enabled = !savingImage,
+                        onClick = {
+                            scope.launch {
+                                savingImage = true
+                                error = null
+                                saveQrBitmapToGallery(context, deposit.qrPayload, deposit.code)
+                                    .onSuccess { message = it }
+                                    .onFailure { error = it.message ?: "Không thể lưu ảnh mã QR." }
+                                savingImage = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Download, contentDescription = null, tint = MedicareColors.Primary)
+                        Spacer(Modifier.padding(horizontal = 4.dp))
+                        Text(if (savingImage) "Đang lưu ảnh..." else "Lưu ảnh mã VietQR về máy")
                     }
                 } else if (isExpired) {
                     Surface(color = MedicareColors.DangerSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
@@ -390,7 +436,17 @@ fun DepositQrDialog(
                     SectionDivider()
                     InfoRow("Số tiền", MedicareFormatters.formatVnd(deposit.amountMinor))
                     InfoRow("Ngân hàng", deposit.bankName)
-                    InfoRow("Số tài khoản", deposit.accountNumber)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            InfoRow("Số tài khoản", deposit.accountNumber)
+                        }
+                        IconButton(onClick = {
+                            clipboard.setText(AnnotatedString(deposit.accountNumber))
+                            message = "Đã sao chép số tài khoản."
+                        }) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Sao chép số tài khoản", tint = MedicareColors.Primary)
+                        }
+                    }
                     InfoRow("Chủ tài khoản", deposit.accountHolder)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

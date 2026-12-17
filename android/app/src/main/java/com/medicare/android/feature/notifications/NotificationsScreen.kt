@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,6 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +94,7 @@ private class LocalDeviceCache(context: Context) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(api: MedicareApiClient, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -146,35 +149,41 @@ fun NotificationsScreen(api: MedicareApiClient, onBack: () -> Unit) {
                 if (notifications.isEmpty()) {
                     EmptyState("Chưa có thông báo mới", "Các nhắc lịch khám, tái khám và nhắc uống thuốc sẽ xuất hiện tại đây.")
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(notifications, key = { it.id }) { item ->
-                            val isRead = item.readAt != null
-                            MedicareCard(containerColor = if (isRead) androidx.compose.ui.graphics.Color.White else MedicareColors.MintSoft) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(MedicareFormatters.notificationKindLabel(item.kind), style = MaterialTheme.typography.labelSmall, color = MedicareColors.Primary, fontWeight = FontWeight.SemiBold)
-                                    StatusPill(if (isRead) "read" else "unread")
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                Text(item.title, style = MaterialTheme.typography.titleMedium, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(4.dp))
-                                Text(item.body, style = MaterialTheme.typography.bodySmall, color = MedicareColors.DeepInk.copy(alpha = 0.85f))
-                                Spacer(Modifier.height(8.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "${MedicareFormatters.notificationChannelLabel(item.channel)} · ${MedicareFormatters.formatDateTime(item.sentAt ?: item.createdAt)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MedicareColors.Muted,
-                                    )
-                                    if (!isRead) {
-                                        OutlinedButton(onClick = {
-                                            scope.launch {
-                                                actionError = null
-                                                runCatching { api.markNotificationRead(item.id) }
-                                                    .onSuccess { banner = "Đã đánh dấu đã đọc."; refreshKey++ }
-                                                    .onFailure { actionError = it.message ?: "Không thể cập nhật thông báo." }
+                    PullToRefreshBox(
+                        isRefreshing = loading,
+                        onRefresh = { refreshKey++ },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                            items(notifications, key = { it.id }) { item ->
+                                val isRead = item.readAt != null
+                                MedicareCard(containerColor = if (isRead) androidx.compose.ui.graphics.Color.White else MedicareColors.MintSoft) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(MedicareFormatters.notificationKindLabel(item.kind), style = MaterialTheme.typography.labelSmall, color = MedicareColors.Primary, fontWeight = FontWeight.SemiBold)
+                                        StatusPill(if (isRead) "read" else "unread")
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(item.title, style = MaterialTheme.typography.titleMedium, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(item.body, style = MaterialTheme.typography.bodySmall, color = MedicareColors.DeepInk.copy(alpha = 0.85f))
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "${MedicareFormatters.notificationChannelLabel(item.channel)} · ${MedicareFormatters.formatDateTime(item.sentAt ?: item.createdAt)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MedicareColors.Muted,
+                                        )
+                                        if (!isRead) {
+                                            OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    actionError = null
+                                                    runCatching { api.markNotificationRead(item.id) }
+                                                        .onSuccess { banner = "Đã đánh dấu đã đọc."; refreshKey++ }
+                                                        .onFailure { actionError = it.message ?: "Không thể cập nhật thông báo." }
+                                                }
+                                            }) {
+                                                Text("Đã đọc")
                                             }
-                                        }) {
-                                            Text("Đã đọc")
                                         }
                                     }
                                 }

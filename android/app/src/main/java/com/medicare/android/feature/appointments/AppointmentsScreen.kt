@@ -21,12 +21,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.medicare.android.core.designsystem.MedicareColors
 import com.medicare.android.core.network.AppointmentDto
@@ -61,6 +64,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppointmentsScreen(
     api: MedicareApiClient,
@@ -143,21 +147,37 @@ fun AppointmentsScreen(
                 actionLabel = "Đặt lịch khám",
                 onAction = onBookNew,
             )
-            else -> LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
+            else -> PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { refreshKey++ },
+                modifier = Modifier.fillMaxSize(),
             ) {
-                items(appointments, key = { it.id }) { appt ->
-                    val doctorName = doctorMap[appt.doctorId]?.fullName ?: "Bác sĩ phụ trách"
-                    val clinicName = clinicMap[appt.clinicId]?.name ?: "Cơ sở MediCare"
-                    val nowSec = System.currentTimeMillis() / 1000
-                    val canModify = appt.status.lowercase() in setOf("booked", "pending", "pending_confirmation", "requested", "confirmed") && appt.startsAt > nowSec
-                    val deposit = depositsByAppointment[appt.id]
-                    MedicareCard(onClick = { detailTarget = appt }) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(appt.code, style = MaterialTheme.typography.labelMedium, color = MedicareColors.Muted)
-                            StatusPill(appt.status)
-                        }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(appointments, key = { it.id }) { appt ->
+                        val doctorName = doctorMap[appt.doctorId]?.fullName ?: "Bác sĩ phụ trách"
+                        val clinicName = clinicMap[appt.clinicId]?.name ?: "Cơ sở MediCare"
+                        val nowSec = System.currentTimeMillis() / 1000
+                        val canModify = appt.status.lowercase() in setOf("booked", "pending", "pending_confirmation", "requested", "confirmed") && appt.startsAt > nowSec
+                        val deposit = depositsByAppointment[appt.id]
+                        MedicareCard(onClick = { detailTarget = appt }) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = appt.code,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MedicareColors.Muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                StatusPill(appt.status)
+                            }
                         Spacer(Modifier.height(6.dp))
                         Text(doctorName, style = MaterialTheme.typography.titleMedium, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
                         Text(clinicName, style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
@@ -226,6 +246,7 @@ fun AppointmentsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

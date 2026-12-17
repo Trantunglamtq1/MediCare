@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +30,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +52,7 @@ import com.medicare.android.core.network.MedicationReminderPlanDto
 import com.medicare.android.core.network.MedicareApiClient
 import com.medicare.android.core.network.PrescriptionItemDto
 import com.medicare.android.core.network.ReminderTimeDto
+import com.medicare.android.core.ui.DatePickerField
 import com.medicare.android.core.ui.EmptyState
 import com.medicare.android.core.ui.ErrorState
 import com.medicare.android.core.ui.LoadingState
@@ -58,11 +61,13 @@ import com.medicare.android.core.ui.MedicareFormatters
 import com.medicare.android.core.ui.MessageBanner
 import com.medicare.android.core.ui.ScreenHeader
 import com.medicare.android.core.ui.StatusPill
+import com.medicare.android.core.ui.TimePickerField
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemindersScreen(api: MedicareApiClient, initialTab: Int = 0) {
     val scope = rememberCoroutineScope()
@@ -119,46 +124,55 @@ fun RemindersScreen(api: MedicareApiClient, initialTab: Int = 0) {
         when {
             loading -> LoadingState("Đang tải nhắc nhở...")
             error != null -> ErrorState(error!!) { refreshKey++ }
-            tabIndex == 0 -> AppointmentRemindersTab(
-                settings = settings,
-                reminders = apptReminders,
-                onSaveSettings = { enabled, leadMinutes, timezone ->
-                    scope.launch {
-                        actionError = null
-                        runCatching { api.updateAppointmentReminderSettings(enabled, timezone, leadMinutes) }
-                            .onSuccess { settings = it; banner = "Đã cập nhật cài đặt nhắc lịch khám."; refreshKey++ }
-                            .onFailure { actionError = it.message ?: "Không thể lưu cài đặt." }
-                    }
-                },
-            )
-            else -> MedicationRemindersTab(
-                plans = medPlans,
-                onCreateNew = { showCreatePlan = true; banner = null; actionError = null },
-                onRecordIntake = { plan, status ->
-                    val dueEpoch = MedicationScheduleCalculator.latestDueScheduledEpoch(plan, System.currentTimeMillis() / 1000)
-                    if (dueEpoch == null) {
-                        banner = null
-                        actionError = "Chưa đến khung giờ uống thuốc nào của kế hoạch ${plan.medicationName} để ghi nhận."
-                        return@MedicationRemindersTab
-                    }
-                    scope.launch {
-                        actionError = null
-                        banner = null
-                        runCatching { api.recordMedicationIntake(plan.id, status, dueEpoch) }
-                            .onSuccess {
-                                banner = if (status == "taken") {
-                                    "Đã ghi nhận đã uống ${plan.medicationName} (liều ${MedicareFormatters.formatDateTime(dueEpoch)})."
-                                } else {
-                                    "Đã ghi nhận bỏ qua liều ${plan.medicationName} (${MedicareFormatters.formatDateTime(dueEpoch)})."
-                                }
+            else -> PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { refreshKey++ },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (tabIndex == 0) {
+                    AppointmentRemindersTab(
+                        settings = settings,
+                        reminders = apptReminders,
+                        onSaveSettings = { enabled, leadMinutes, timezone ->
+                            scope.launch {
+                                actionError = null
+                                runCatching { api.updateAppointmentReminderSettings(enabled, timezone, leadMinutes) }
+                                    .onSuccess { settings = it; banner = "Đã cập nhật cài đặt nhắc lịch khám."; refreshKey++ }
+                                    .onFailure { actionError = it.message ?: "Không thể lưu cài đặt." }
                             }
-                            .onFailure { actionError = it.message ?: "Không thể ghi nhận lần uống." }
-                    }
-                },
-                onEdit = { editPlan = it },
-                onHistory = { historyPlan = it },
-                onStop = { stopPlanTarget = it },
-            )
+                        },
+                    )
+                } else {
+                    MedicationRemindersTab(
+                        plans = medPlans,
+                        onCreateNew = { showCreatePlan = true; banner = null; actionError = null },
+                        onRecordIntake = { plan, status ->
+                            val dueEpoch = MedicationScheduleCalculator.latestDueScheduledEpoch(plan, System.currentTimeMillis() / 1000)
+                            if (dueEpoch == null) {
+                                banner = null
+                                actionError = "Chưa đến khung giờ uống thuốc nào của kế hoạch ${plan.medicationName} để ghi nhận."
+                                return@MedicationRemindersTab
+                            }
+                            scope.launch {
+                                actionError = null
+                                banner = null
+                                runCatching { api.recordMedicationIntake(plan.id, status, dueEpoch) }
+                                    .onSuccess {
+                                        banner = if (status == "taken") {
+                                            "Đã ghi nhận đã uống ${plan.medicationName} (liều ${MedicareFormatters.formatDateTime(dueEpoch)})."
+                                        } else {
+                                            "Đã ghi nhận bỏ qua liều ${plan.medicationName} (${MedicareFormatters.formatDateTime(dueEpoch)})."
+                                        }
+                                    }
+                                    .onFailure { actionError = it.message ?: "Không thể ghi nhận lần uống." }
+                            }
+                        },
+                        onEdit = { editPlan = it },
+                        onHistory = { historyPlan = it },
+                        onStop = { stopPlanTarget = it },
+                    )
+                }
+            }
         }
     }
 
@@ -420,9 +434,9 @@ private fun CreateMedicationPlanDialog(
                     )
                 }
                 OutlinedTextField(value = doseText, onValueChange = { doseText = it }, label = { Text("Liều dùng") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = localTime, onValueChange = { localTime = it }, label = { Text("Giờ uống (HH:mm)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = startsOn, onValueChange = { startsOn = it }, label = { Text("Ngày bắt đầu (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = endsOn, onValueChange = { endsOn = it }, label = { Text("Ngày kết thúc (tuỳ chọn)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                TimePickerField(label = "Giờ uống", localTime = localTime, onTimeSelected = { localTime = it })
+                DatePickerField(label = "Ngày bắt đầu", isoDate = startsOn, onDateSelected = { startsOn = it })
+                DatePickerField(label = "Ngày kết thúc (tuỳ chọn)", isoDate = endsOn, onDateSelected = { endsOn = it }, allowClear = true)
             }
         },
         confirmButton = {
@@ -474,13 +488,12 @@ private fun EditMedicationPlanDialog(
                 Text("Các khung giờ nhắc (HH:mm)", style = MaterialTheme.typography.labelSmall, color = MedicareColors.Muted)
                 times.forEachIndexed { idx, slot ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = slot.localTime,
-                            onValueChange = { updated ->
+                        TimePickerField(
+                            label = "Giờ #${idx + 1}",
+                            localTime = slot.localTime,
+                            onTimeSelected = { updated ->
                                 times = times.mapIndexed { i, item -> if (i == idx) item.copy(localTime = updated) else item }
                             },
-                            label = { Text("Giờ #${idx + 1}") },
-                            singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         if (times.size > 1) {
@@ -491,18 +504,17 @@ private fun EditMedicationPlanDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = newTimeText,
-                        onValueChange = { newTimeText = it },
-                        label = { Text("Thêm giờ mới (vd: 20:00)") },
-                        singleLine = true,
+                    TimePickerField(
+                        label = "Giờ mới",
+                        localTime = newTimeText.ifBlank { "20:00" },
+                        onTimeSelected = { newTimeText = it },
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedButton(
                         onClick = {
-                            val trimmed = newTimeText.trim()
+                            val trimmed = newTimeText.ifBlank { "20:00" }.trim()
                             if (!timeRegex.matches(trimmed)) {
-                                error = "Giờ uống phải theo định dạng HH:mm (ví dụ 08:00 hoặc 20:30)."
+                                error = "Giờ uống phải theo định dạng HH:mm."
                                 return@OutlinedButton
                             }
                             if (times.any { it.localTime == trimmed }) {

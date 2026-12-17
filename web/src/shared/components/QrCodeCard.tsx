@@ -23,7 +23,7 @@ export function DepositQrCard({
   const [qrUrl, setQrUrl] = useState('')
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copiedField, setCopiedField] = useState<'content' | 'account' | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -44,6 +44,7 @@ export function DepositQrCard({
     if (deposit.status !== 'pending') return
     let active = true
     let syncedExpiry = false
+    let ticks = 0
     const tick = () => {
       const now = Math.floor(Date.now() / 1000)
       setNowSec(now)
@@ -59,7 +60,20 @@ export function DepositQrCard({
               // Keep local expired state if network refresh fails.
             })
         }
+        return
       }
+      if (allowPatientActions && ticks > 0 && ticks % 5 === 0) {
+        void getPatientDeposit(deposit.id)
+          .then((refreshed) => {
+            if (active && (refreshed.status !== deposit.status || refreshed.version !== deposit.version)) {
+              onUpdated?.(refreshed)
+            }
+          })
+          .catch(() => {
+            // Silent poll retry on transient errors.
+          })
+      }
+      ticks += 1
     }
     const timer = window.setInterval(tick, 1000)
     tick()
@@ -67,7 +81,7 @@ export function DepositQrCard({
       active = false
       window.clearInterval(timer)
     }
-  }, [deposit.id, deposit.status, deposit.expiresAt, allowPatientActions])
+  }, [deposit.id, deposit.status, deposit.version, deposit.expiresAt, allowPatientActions])
 
   const remaining = Math.max(0, deposit.expiresAt - nowSec)
   const mins = String(Math.floor(remaining / 60)).padStart(2, '0')
@@ -76,10 +90,20 @@ export function DepositQrCard({
   const isExpired = deposit.status === 'expired' || (deposit.status === 'pending' && remaining <= 0)
   const effectiveStatus = isExpired ? 'expired' : deposit.status
 
-  async function copyContent() {
-    await navigator.clipboard.writeText(deposit.transferContent)
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 2000)
+  async function copyText(text: string, field: 'content' | 'account') {
+    await navigator.clipboard.writeText(text)
+    setCopiedField(field)
+    window.setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 2000)
+  }
+
+  function downloadQrImage() {
+    if (!qrUrl) return
+    const link = document.createElement('a')
+    link.href = qrUrl
+    link.download = `VietQR-${deposit.code}.png`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
   }
 
   async function handleSandboxConfirm() {
@@ -155,8 +179,16 @@ export function DepositQrCard({
       />
 
       <div className="qr-actions">
-        <button type="button" className="button secondary" onClick={() => void copyContent()}>
-          {copied ? '✓ Đã sao chép nội dung CK' : 'Sao chép nội dung CK'}
+        {isPendingActive && qrUrl && (
+          <button type="button" className="button secondary" onClick={downloadQrImage}>
+            Tải ảnh QR (.png)
+          </button>
+        )}
+        <button type="button" className="button secondary" onClick={() => void copyText(deposit.accountNumber, 'account')}>
+          {copiedField === 'account' ? '✓ Đã sao chép STK' : 'Sao chép STK'}
+        </button>
+        <button type="button" className="button secondary" onClick={() => void copyText(deposit.transferContent, 'content')}>
+          {copiedField === 'content' ? '✓ Đã sao chép nội dung CK' : 'Sao chép nội dung CK'}
         </button>
         {allowPatientActions && isPendingActive && (
           <>

@@ -30,11 +30,13 @@ import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +62,7 @@ import com.medicare.android.feature.healthmetrics.MetricType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     userName: String,
@@ -79,9 +82,11 @@ fun HomeScreen(
     var unreadCount by remember { mutableIntStateOf(0) }
     var activePlansCount by remember { mutableIntStateOf(0) }
     var loadingSummary by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        loadingSummary = true
+    LaunchedEffect(refreshKey) {
+        if (refreshKey == 0) loadingSummary = true else refreshing = true
         coroutineScope {
             val appointmentsDef = async { runCatching { api.listAppointments() }.getOrDefault(emptyList()) }
             val metricsDef = async { runCatching { api.listHealthMetrics() }.getOrDefault(emptyList()) }
@@ -97,13 +102,19 @@ fun HomeScreen(
             activePlansCount = plansDef.await().count { it.status.equals("active", ignoreCase = true) }
         }
         loadingSummary = false
+        refreshing = false
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { refreshKey++ },
         modifier = Modifier.fillMaxSize().background(MedicareColors.Background),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -229,6 +240,7 @@ fun HomeScreen(
                     QuickTile(Icons.Outlined.Notifications, "Thông báo", "Cập nhật & thiết bị nhận", onNotifications)
                 }
             }
+        }
         }
     }
 }

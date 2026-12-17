@@ -18,12 +18,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +50,7 @@ import com.medicare.android.core.ui.MessageBanner
 import com.medicare.android.core.ui.ScreenHeader
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HealthMetricsScreen(api: MedicareApiClient) {
     val repository = remember(api) { ApiHealthMetricsRepository(api) }
@@ -74,6 +77,7 @@ fun HealthMetricsScreen(api: MedicareApiClient) {
     val latestWeight = rows.firstOrNull { it.type == MetricType.WEIGHT }
     val latestBp = rows.firstOrNull { it.type == MetricType.BLOOD_PRESSURE }
     val latestHr = rows.firstOrNull { it.type == MetricType.HEART_RATE }
+    val chartType = filter ?: rows.firstOrNull()?.type ?: MetricType.WEIGHT
 
     Column(Modifier.fillMaxSize().background(MedicareColors.Background).padding(horizontal = 20.dp)) {
         ScreenHeader(
@@ -117,44 +121,53 @@ fun HealthMetricsScreen(api: MedicareApiClient) {
                 actionLabel = "Ghi nhận ngay",
                 onAction = { showCreate = true },
             )
-            else -> LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
+            else -> PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = { refreshKey++ },
+                modifier = Modifier.fillMaxSize(),
             ) {
-                if (filter == null) {
-                    item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SummaryMiniCard("Cân nặng", latestWeight?.let { "${it.primary} kg" } ?: "—", MedicareColors.Mint, Modifier.weight(1f))
-                            SummaryMiniCard("Huyết áp", latestBp?.let { "${it.primary}/${it.secondary ?: ""} mmHg" } ?: "—", MedicareColors.Lilac, Modifier.weight(1f))
-                            SummaryMiniCard("Nhịp tim", latestHr?.let { "${it.primary} bpm" } ?: "—", MedicareColors.Peach, Modifier.weight(1f))
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    if (filter == null) {
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SummaryMiniCard("Cân nặng", latestWeight?.let { "${it.primary} kg" } ?: "—", MedicareColors.Mint, Modifier.weight(1f))
+                                SummaryMiniCard("Huyết áp", latestBp?.let { "${it.primary}/${it.secondary ?: ""} mmHg" } ?: "—", MedicareColors.Lilac, Modifier.weight(1f))
+                                SummaryMiniCard("Nhịp tim", latestHr?.let { "${it.primary} bpm" } ?: "—", MedicareColors.Peach, Modifier.weight(1f))
+                            }
                         }
                     }
-                }
-                items(rows, key = { it.id }) { item ->
-                    MedicareCard {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.type.label, style = MaterialTheme.typography.titleMedium, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
-                                Text(MedicareFormatters.formatDateTime(item.measuredAt), style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
+                    item {
+                        HealthMetricTrendChartCard(rows = rows, type = chartType)
+                    }
+                    items(rows, key = { it.id }) { item ->
+                        MedicareCard {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.type.label, style = MaterialTheme.typography.titleMedium, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
+                                    Text(MedicareFormatters.formatDateTime(item.measuredAt), style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    val display = if (item.secondary != null) "${item.primary}/${item.secondary}" else item.primary
+                                    Text(display, style = MaterialTheme.typography.titleLarge, color = MedicareColors.Primary, fontWeight = FontWeight.Bold)
+                                    Text(item.unit, style = MaterialTheme.typography.labelSmall, color = MedicareColors.Muted)
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                val display = if (item.secondary != null) "${item.primary}/${item.secondary}" else item.primary
-                                Text(display, style = MaterialTheme.typography.titleLarge, color = MedicareColors.Primary, fontWeight = FontWeight.Bold)
-                                Text(item.unit, style = MaterialTheme.typography.labelSmall, color = MedicareColors.Muted)
+                            if (!item.note.isNullOrBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text("Ghi chú: ${item.note}", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
                             }
-                        }
-                        if (!item.note.isNullOrBlank()) {
-                            Spacer(Modifier.height(6.dp))
-                            Text("Ghi chú: ${item.note}", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { editing = item }, modifier = Modifier.weight(1f)) { Text("Sửa") }
-                            OutlinedButton(
-                                onClick = { hideTarget = item },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MedicareColors.Danger),
-                            ) { Text("Ẩn") }
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { editing = item }, modifier = Modifier.weight(1f)) { Text("Sửa") }
+                                OutlinedButton(
+                                    onClick = { hideTarget = item },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MedicareColors.Danger),
+                                ) { Text("Ẩn") }
+                            }
                         }
                     }
                 }
