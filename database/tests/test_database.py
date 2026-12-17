@@ -14,10 +14,23 @@ spec.loader.exec_module(manage)
 
 
 class DatabaseTests(unittest.TestCase):
+    def test_flyway_owner_rejects_legacy_migration_without_metadata_writes(self):
+        for adopted in (False, True):
+            with sqlite3.connect(':memory:', isolation_level=None) as db:
+                if adopted:
+                    manage.migrate(db)
+                db.execute('CREATE TABLE flyway_schema_history(installed_rank INTEGER PRIMARY KEY)')
+                before = db.execute("SELECT type,name,sql FROM sqlite_master ORDER BY name").fetchall()
+                with self.assertRaisesRegex(ValueError, 'Flyway owns'):
+                    manage.migrate(db)
+                self.assertEqual(db.execute("SELECT type,name,sql FROM sqlite_master ORDER BY name").fetchall(), before)
+
     def setUp(self):
         self.db = manage.connect(':memory:')
         manage.migrate(self.db)
         manage.seed_demo(self.db)
+        # Booking tests require active synthetic actors; shipped demo accounts remain disabled.
+        self.db.execute("UPDATE users SET status='active',password_hash=?", ('synthetic-unusable-test-hash-' * 2,))
 
     def tearDown(self):
         self.db.close()
@@ -92,6 +105,28 @@ class DatabaseTests(unittest.TestCase):
     def test_wrong_prescription_item_patient_rejected(self):
         self.reject("INSERT INTO prescription_items(prescription_id,patient_id,medication_id,dose_text,quantity) VALUES(1,2,1,'sample',1)")
 
+    def test_follow_up_preserves_identity_and_does_not_book(self):
+        before = self.db.execute('SELECT COUNT(*) FROM appointments').fetchone()[0]
+        self.db.execute("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-SYNTHETIC',1,1,1,1800100000,1800186400,'review')")
+        self.assertEqual(self.db.execute("SELECT patient_id,doctor_id FROM follow_up_orders WHERE code='FU-SYNTHETIC'").fetchone(), (1, 1))
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM appointments').fetchone()[0], before)
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-WRONG-PATIENT',1,2,1,1800100000,1800186400,'review')")
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-WRONG-DOCTOR',1,1,999,1800100000,1800186400,'review')")
+
+    def test_follow_up_window_and_note_guards(self):
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-REVERSED',1,1,1,1800186400,1800100000,'review')")
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-BLANK',1,1,1,1800100000,1800186400,'   ')")
+        self.reject("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-LONG',1,1,1,1800100000,1800186400,?)", ('x' * 2001,))
+
+    def test_follow_up_audit_failure_rolls_back_order(self):
+        self.db.execute("CREATE TRIGGER synthetic_follow_up_audit_failure BEFORE INSERT ON audit_logs WHEN NEW.action='follow_up.created' BEGIN SELECT RAISE(ABORT,'synthetic follow-up audit failure'); END")
+        self.db.execute('BEGIN')
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'synthetic follow-up audit failure'):
+            self.db.execute("INSERT INTO follow_up_orders(code,encounter_id,patient_id,doctor_id,starts_at,ends_at,notes) VALUES('FU-ROLLBACK',1,1,1,1800100000,1800186400,'review')")
+            self.db.execute("INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_key,summary) VALUES(1,'follow_up.created','follow_up_order','rollback','Doctor created follow-up order')")
+        self.db.rollback()
+        self.assertIsNone(self.db.execute("SELECT 1 FROM follow_up_orders WHERE code='FU-ROLLBACK'").fetchone())
+
     def test_plan_must_match_prescription_patient_and_drug(self):
         self.reject('UPDATE medication_plans SET patient_id=2 WHERE id=1')
         self.reject('UPDATE medication_plans SET medication_id=2 WHERE id=1')
@@ -153,7 +188,7 @@ class DatabaseTests(unittest.TestCase):
     def test_migration_rerun_preserves_data(self):
         manage.migrate(self.db)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 2)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 13)
 
     def test_identity_and_unit_history_guards(self):
         self.reject('UPDATE doctors SET user_id=3 WHERE id=1')
@@ -181,10 +216,33 @@ class DatabaseTests(unittest.TestCase):
                 manage.seed_demo(db)
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
                 manage.migrate(db)
-                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 13)
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
             finally:
                 db.close()
+
+    def test_deposit_constraints_and_append_only_events(self):
+        # Wrong patient for appointment 1 (belongs to patient 1) rejected by composite FK
+        self.reject("""
+            INSERT INTO appointment_deposits(
+                code,appointment_id,patient_id,amount_minor,currency,status,provider,
+                bank_bin,bank_name,account_number,account_holder,transfer_content,qr_payload,
+                request_key,version,expires_at,created_at,updated_at
+            ) VALUES('DEP-BAD',1,2,100000,'VND','pending','vietqr_sandbox','970436','VCB','1029384756','MEDICARE',
+                     'MEDICARE DEP-BAD','000201010212380000000000006304ABCD','req-bad-1',0,1800009000,1800000000,1800000000)
+        """)
+        # Valid deposit + append-only event guard
+        self.db.execute("""
+            INSERT INTO appointment_deposits(
+                id,code,appointment_id,patient_id,amount_minor,currency,status,provider,
+                bank_bin,bank_name,account_number,account_holder,transfer_content,qr_payload,
+                request_key,version,expires_at,created_at,updated_at
+            ) VALUES(1,'DEP-OK',1,1,100000,'VND','pending','vietqr_sandbox','970436','VCB','1029384756','MEDICARE',
+                     'MEDICARE DEP-OK','000201010212380000000000006304ABCD','req-ok-1',0,1800009000,1800000000,1800000000)
+        """)
+        self.db.execute("INSERT INTO deposit_events(id,deposit_id,event_type,actor_user_id,detail,created_at) VALUES(1,1,'created',1,'ok',1800000000)")
+        self.reject("UPDATE deposit_events SET detail='tampered' WHERE id=1")
+        self.reject("DELETE FROM deposit_events WHERE id=1")
 
     def test_unknown_applied_version_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -245,6 +303,7 @@ class DatabaseTests(unittest.TestCase):
                 db = manage.connect(path)
                 manage.migrate(db)
                 manage.seed_demo(db)
+                db.execute("UPDATE users SET status='active',password_hash=?", ('synthetic-unusable-test-hash-' * 2,))
                 db.close()
                 barrier = threading.Barrier(2)
                 outcomes = []

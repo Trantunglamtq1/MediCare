@@ -1,0 +1,2 @@
+package com.medicare.bootstrap; import com.medicare.booking.application.port.out.BookingRepository; import com.medicare.booking.application.usecase.*; import org.springframework.context.annotation.*;
+@Configuration(proxyBeanMethods=false) public class BookingConfiguration { @Bean BookAppointment bookAppointment(BookingRepository r){return new BookAppointment(r);} @Bean PatientAppointments patientAppointments(BookingRepository r){return new PatientAppointments(r);} }

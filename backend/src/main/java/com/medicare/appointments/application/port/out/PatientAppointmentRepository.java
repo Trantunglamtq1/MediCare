@@ -1,0 +1,1 @@
+package com.medicare.appointments.application.port.out; import com.medicare.booking.application.model.BookingView; public interface PatientAppointmentRepository{BookingView cancel(long user,long id,long version,long now);BookingView reschedule(long user,long id,long version,long shift,long from,long to,long now);}

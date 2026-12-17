@@ -1,0 +1,1 @@
+package com.medicare.records.application.model; public record MedicalRecord(long id,long appointmentId,long patientId,long doctorId,String status,long version,String chiefComplaint,String examinationNotes,String treatmentNotes,String diagnosisNotes,String observationsNotes){}
