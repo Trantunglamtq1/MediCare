@@ -23,7 +23,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.medicare.android.core.designsystem.MedicareColors
 
 @Composable
-fun QrCodeView(payload: String, size: Dp = 210.dp, modifier: Modifier = Modifier) {
+fun QrCodeView(payload: String, modifier: Modifier = Modifier, size: Dp = 210.dp) {
     val matrix = remember(payload) {
         runCatching {
             val hints = mapOf(EncodeHintType.MARGIN to 1)

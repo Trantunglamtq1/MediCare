@@ -66,13 +66,25 @@ fun MedicareApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sessions = remember { MedicareSessionStore(context) }
-    val api = remember { MedicareApiClient(ApiEnvironment(), sessions) }
     var authenticated by remember { mutableStateOf(sessions.token() != null) }
     var identity by remember { mutableStateOf<ClientIdentity?>(null) }
     var checkingSession by remember { mutableStateOf(sessions.token() != null) }
+    val api = remember {
+        MedicareApiClient(
+            environment = ApiEnvironment(),
+            sessions = sessions,
+            onUnauthorized = {
+                scope.launch {
+                    identity = null
+                    authenticated = false
+                    checkingSession = false
+                }
+            },
+        )
+    }
 
     LaunchedEffect(authenticated) {
-        if (authenticated) {
+        if (authenticated && identity == null) {
             checkingSession = true
             runCatching { api.currentIdentity() }
                 .onSuccess { identity = it }
@@ -82,7 +94,7 @@ fun MedicareApp() {
                     authenticated = false
                 }
             checkingSession = false
-        } else {
+        } else if (!authenticated) {
             identity = null
             checkingSession = false
         }
@@ -119,6 +131,13 @@ fun MedicareApp() {
     val current = entry?.destination
     val topRoutes = remember { bottomDestinations.map { it.route }.toSet() }
     val showBottom = current?.route in topRoutes
+    val navigateToTopTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -127,13 +146,7 @@ fun MedicareApp() {
                     bottomDestinations.forEach { destination ->
                         NavigationBarItem(
                             selected = current?.hierarchy?.any { it.route == destination.route } == true,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTopTab(destination.route) },
                             icon = { Icon(destination.icon, contentDescription = destination.label) },
                             label = { Text(destination.label) },
                         )
@@ -151,13 +164,13 @@ fun MedicareApp() {
                 HomeScreen(
                     userName = currentIdentity.fullName,
                     api = api,
-                    onHealthClick = { navController.navigate("health") },
+                    onHealthClick = { navigateToTopTab("health") },
                     onSearchDoctors = { navController.navigate("doctor-search") },
                     onBooking = { navController.navigate("booking") },
-                    onAppointments = { navController.navigate("appointments") },
+                    onAppointments = { navigateToTopTab("appointments") },
                     onVisits = { navController.navigate("visits") },
                     onResults = { navController.navigate("results") },
-                    onReminders = { navController.navigate("reminders") },
+                    onReminders = { navigateToTopTab("reminders") },
                     onNotifications = { navController.navigate("notifications") },
                     onDeposits = { navController.navigate("deposits") },
                 )
@@ -185,6 +198,9 @@ fun MedicareApp() {
                     onOpenResults = { navController.navigate("results") },
                     onOpenVisits = { navController.navigate("visits") },
                     onOpenDeposits = { navController.navigate("deposits") },
+                    onProfileUpdated = { updated ->
+                        identity = identity?.copy(fullName = updated.fullName)
+                    },
                     onLogout = {
                         sessions.clear()
                         identity = null

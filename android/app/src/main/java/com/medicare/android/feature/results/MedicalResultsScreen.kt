@@ -63,7 +63,7 @@ fun MedicalResultsScreen(
     var followUps by remember { mutableStateOf<List<FollowUpOrderDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
 
     var detailRecord by remember { mutableStateOf<MedicalRecordDto?>(null) }
     var detailPrescription by remember { mutableStateOf<PrescriptionDto?>(null) }
@@ -178,7 +178,7 @@ fun MedicalResultsScreen(
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Button(
-                                    onClick = { onOpenBooking(null) },
+                                    onClick = { onOpenBooking(order.doctorId) },
                                     colors = ButtonDefaults.buttonColors(containerColor = MedicareColors.PrimaryDark),
                                 ) {
                                     Text("Đặt lịch tái khám")

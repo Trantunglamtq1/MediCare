@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,9 +70,10 @@ fun BookingScreen(
     var loadingDoctors by remember { mutableStateOf(true) }
     var loadingSlots by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var slotError by remember { mutableStateOf<String?>(null) }
+    var bookingError by remember { mutableStateOf<String?>(null) }
     var successMessage by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
     var bookedAppointment by remember { mutableStateOf<AppointmentDto?>(null) }
     var activeDeposit by remember { mutableStateOf<DepositDto?>(null) }
 
@@ -85,7 +87,7 @@ fun BookingScreen(
                 clinics = c.await().associateBy { it.id }
                 if (selectedDoctorId == null) selectedDoctorId = doctors.firstOrNull()?.id
             }
-        }.onFailure { error = it.message ?: "Không thể tải danh sách bác sĩ." }
+        }.onFailure { slotError = it.message ?: "Không thể tải danh sách bác sĩ." }
         loadingDoctors = false
     }
 
@@ -93,7 +95,7 @@ fun BookingScreen(
         val docId = selectedDoctorId ?: return@LaunchedEffect
         loadingSlots = true
         selectedSlot = null
-        error = null
+        slotError = null
         val now = System.currentTimeMillis() / 1000
         runCatching { api.listDoctorAvailability(docId, now, now + 180L * 86400) }
             .onSuccess { list ->
@@ -103,7 +105,7 @@ fun BookingScreen(
                     selectedDate = dates.firstOrNull()
                 }
             }
-            .onFailure { error = it.message ?: "Không thể tải khung giờ khám." }
+            .onFailure { slotError = it.message ?: "Không thể tải khung giờ khám." }
         loadingSlots = false
     }
 
@@ -125,7 +127,7 @@ fun BookingScreen(
         )
 
         MessageBanner(successMessage, isError = false)
-        MessageBanner(error, isError = true)
+        MessageBanner(bookingError ?: slotError, isError = true)
 
         when {
             loadingDoctors -> LoadingState("Đang tải danh sách bác sĩ...")
@@ -142,7 +144,7 @@ fun BookingScreen(
                             items(doctors, key = { it.id }) { doc ->
                                 FilterChip(
                                     selected = selectedDoctorId == doc.id,
-                                    onClick = { selectedDoctorId = doc.id; selectedDate = null },
+                                    onClick = { selectedDoctorId = doc.id; selectedDate = null; bookingError = null },
                                     label = { Text(doc.fullName) },
                                 )
                             }
@@ -181,7 +183,7 @@ fun BookingScreen(
                                                 val clinicName = clinics[slot.clinicId]?.name ?: "Cơ sở khám"
                                                 val timePart = MedicareFormatters.formatTimeRange(slot.startsAt, slot.endsAt).substringAfter("· ").trim()
                                                 Surface(
-                                                    onClick = { selectedSlot = slot },
+                                                    onClick = { selectedSlot = slot; bookingError = null },
                                                     shape = RoundedCornerShape(12.dp),
                                                     color = if (chosen) MedicareColors.MintSoft else MedicareColors.Background,
                                                     border = BorderStroke(1.dp, if (chosen) MedicareColors.Primary else MedicareColors.Line),
@@ -225,14 +227,14 @@ fun BookingScreen(
                                 val slot = selectedSlot ?: return@Button
                                 scope.launch {
                                     submitting = true
-                                    error = null
+                                    bookingError = null
                                     runCatching {
                                         api.bookAppointment(slot.id, slot.startsAt, slot.endsAt, reason)
                                     }.onSuccess { appt ->
                                         successMessage = "Đặt lịch khám thành công! Bạn có thể quét mã QR đặt cọc ngay."
                                         bookedAppointment = appt
                                     }.onFailure {
-                                        error = it.message ?: "Không thể đặt lịch khám."
+                                        bookingError = it.message ?: "Không thể đặt lịch khám."
                                         refreshKey++
                                     }
                                     submitting = false

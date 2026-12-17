@@ -38,13 +38,14 @@ object MedicareFormatters {
         "male", "m" -> "Nam"
         "female", "f" -> "Nữ"
         "other" -> "Khác"
+        "unknown" -> "Chưa xác định"
         null, "" -> "Chưa cập nhật"
         else -> sex
     }
 
     fun statusLabel(status: String?): String = when (status?.lowercase()) {
         "booked", "pending_confirmation", "requested" -> "Chờ xác nhận"
-        "pending" -> "Chờ thanh toán"
+        "pending" -> "Đang chờ"
         "paid" -> "Đã thanh toán"
         "expired" -> "Hết hạn"
         "refunded" -> "Đã hoàn cọc"
@@ -63,13 +64,18 @@ object MedicareFormatters {
         "taken" -> "Đã uống"
         "skipped" -> "Đã bỏ qua"
         "scheduled" -> "Đã lên lịch"
-        "queued" -> "Đang chờ gửi"
+        "enqueued", "queued" -> "Đang chờ gửi"
         "sent" -> "Đã gửi"
         "failed" -> "Gửi thất bại"
         "read" -> "Đã đọc"
         "unread" -> "Chưa đọc"
         null, "" -> "—"
         else -> status
+    }
+
+    fun depositStatusLabel(status: String?): String = when (status?.lowercase()) {
+        "pending" -> "Chờ thanh toán"
+        else -> statusLabel(status)
     }
 
     fun isPositiveStatus(status: String?): Boolean = when (status?.lowercase()) {

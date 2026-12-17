@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +60,7 @@ fun ProfileScreen(
     onOpenResults: () -> Unit,
     onOpenVisits: () -> Unit,
     onOpenDeposits: () -> Unit,
+    onProfileUpdated: (PatientProfileDto) -> Unit = {},
     onLogout: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -66,7 +68,7 @@ fun ProfileScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
     var showEdit by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
 
@@ -178,6 +180,7 @@ fun ProfileScreen(
             onSave = { fullName, birthDate, sex, phone, address ->
                 val updated = api.updateProfile(fullName, birthDate, sex, phone, address)
                 profile = updated
+                onProfileUpdated(updated)
                 showEdit = false
                 banner = "Đã cập nhật hồ sơ cá nhân."
             },

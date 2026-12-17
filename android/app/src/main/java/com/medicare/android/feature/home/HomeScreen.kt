@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,10 +76,12 @@ fun HomeScreen(
 ) {
     var nextAppointment by remember { mutableStateOf<AppointmentDto?>(null) }
     var latestMetric by remember { mutableStateOf<HealthMetricDto?>(null) }
-    var unreadCount by remember { mutableStateOf(0) }
-    var activePlansCount by remember { mutableStateOf(0) }
+    var unreadCount by remember { mutableIntStateOf(0) }
+    var activePlansCount by remember { mutableIntStateOf(0) }
+    var loadingSummary by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
+        loadingSummary = true
         coroutineScope {
             val appointmentsDef = async { runCatching { api.listAppointments() }.getOrDefault(emptyList()) }
             val metricsDef = async { runCatching { api.listHealthMetrics() }.getOrDefault(emptyList()) }
@@ -85,18 +90,18 @@ fun HomeScreen(
 
             val now = System.currentTimeMillis() / 1000
             nextAppointment = appointmentsDef.await()
-                .filter { it.status !in setOf("cancelled", "rejected", "completed") && it.endsAt >= now }
+                .filter { it.status.lowercase() !in setOf("cancelled", "canceled", "rejected", "completed", "no_show") && it.endsAt >= now }
                 .minByOrNull { it.startsAt }
-                ?: appointmentsDef.await().firstOrNull()
             latestMetric = metricsDef.await().firstOrNull()
             unreadCount = notificationsDef.await().count { it.readAt == null }
             activePlansCount = plansDef.await().count { it.status.equals("active", ignoreCase = true) }
         }
+        loadingSummary = false
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MedicareColors.Background),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -133,7 +138,10 @@ fun HomeScreen(
                 Text("LỊCH HẸN TIẾP THEO", style = MaterialTheme.typography.labelSmall, color = MedicareColors.PrimaryDark, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 val appt = nextAppointment
-                if (appt != null) {
+                if (loadingSummary) {
+                    Text("Đang đồng bộ lịch hẹn...", style = MaterialTheme.typography.titleMedium, color = MedicareColors.DeepInk, fontWeight = FontWeight.Medium)
+                    Text("Vui lòng đợi trong giây lát.", style = MaterialTheme.typography.bodySmall, color = MedicareColors.DeepInk.copy(alpha = 0.7f))
+                } else if (appt != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = MedicareFormatters.formatTimeRange(appt.startsAt, appt.endsAt),
@@ -171,12 +179,15 @@ fun HomeScreen(
         }
 
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MedicareCard(containerColor = MedicareColors.Peach, modifier = Modifier.weight(1f), onClick = onHealthClick) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MedicareCard(containerColor = MedicareColors.Peach, modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onHealthClick) {
                     Text("CHỈ SỐ GẦN NHẤT", style = MaterialTheme.typography.labelSmall, color = MedicareColors.DeepInk)
                     Spacer(Modifier.height(6.dp))
                     val m = latestMetric
-                    if (m != null) {
+                    if (loadingSummary) {
+                        Text("...", style = MaterialTheme.typography.titleLarge, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
+                        Text("Đang tải", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
+                    } else if (m != null) {
                         val type = MetricType.fromApi(m.metricType)
                         val display = if (m.valueSecondary != null) "${m.valuePrimary}/${m.valueSecondary}" else m.valuePrimary
                         Text("$display ${m.unit}", style = MaterialTheme.typography.titleLarge, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
@@ -186,11 +197,11 @@ fun HomeScreen(
                         Text("Chạm để ghi nhận", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
                     }
                 }
-                MedicareCard(containerColor = MedicareColors.Lilac, modifier = Modifier.weight(1f), onClick = onReminders) {
+                MedicareCard(containerColor = MedicareColors.Lilac, modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onReminders) {
                     Text("NHẮC UỐNG THUỐC", style = MaterialTheme.typography.labelSmall, color = MedicareColors.DeepInk)
                     Spacer(Modifier.height(6.dp))
-                    Text("$activePlansCount kế hoạch", style = MaterialTheme.typography.titleLarge, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
-                    Text("Đang hoạt động", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
+                    Text(if (loadingSummary) "..." else "$activePlansCount kế hoạch", style = MaterialTheme.typography.titleLarge, color = MedicareColors.DeepInk, fontWeight = FontWeight.Bold)
+                    Text(if (loadingSummary) "Đang tải" else "Đang hoạt động", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
                 }
             }
         }
@@ -201,19 +212,19 @@ fun HomeScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(Icons.Outlined.Search, "Tìm bác sĩ", "Theo chuyên khoa & cơ sở", onSearchDoctors)
                     QuickTile(Icons.Outlined.CalendarMonth, "Đặt lịch khám", "Chọn khung giờ trống", onBooking)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(Icons.Outlined.Description, "Kết quả & đơn thuốc", "Bệnh án, đơn thuốc, tái khám", onResults)
                     QuickTile(Icons.Outlined.History, "Lịch sử khám", "Các lượt khám trước đây", onVisits)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(Icons.Outlined.MonitorHeart, "Chỉ số sức khỏe", "5 loại chỉ số cá nhân", onHealthClick)
                     QuickTile(Icons.Outlined.QrCode2, "Đặt cọc & QR", "Quét VietQR & biên lai", onDeposits)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(Icons.Outlined.Medication, "Nhắc lịch & thuốc", "Nhắc khám và uống thuốc", onReminders)
                     QuickTile(Icons.Outlined.Notifications, "Thông báo", "Cập nhật & thiết bị nhận", onNotifications)
                 }
@@ -224,7 +235,7 @@ fun HomeScreen(
 
 @Composable
 private fun RowScope.QuickTile(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    MedicareCard(modifier = Modifier.weight(1f), onClick = onClick) {
+    MedicareCard(modifier = Modifier.weight(1f).fillMaxHeight(), onClick = onClick) {
         Box(
             modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(MedicareColors.MintSoft),
             contentAlignment = Alignment.Center,

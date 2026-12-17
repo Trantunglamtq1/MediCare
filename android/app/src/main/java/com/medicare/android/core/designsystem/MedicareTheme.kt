@@ -33,10 +33,14 @@ private val LightScheme = lightColorScheme(
     onPrimaryContainer = MedicareColors.DeepInk,
     secondary = MedicareColors.PrimaryDark,
     onSecondary = Color.White,
+    secondaryContainer = MedicareColors.Mint,
+    onSecondaryContainer = MedicareColors.PrimaryDark,
     background = MedicareColors.Background,
     onBackground = MedicareColors.Ink,
     surface = MedicareColors.Surface,
     onSurface = MedicareColors.Ink,
+    surfaceVariant = MedicareColors.MintSoft,
+    onSurfaceVariant = MedicareColors.Muted,
     outline = MedicareColors.Line,
 )
 

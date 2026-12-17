@@ -1,5 +1,6 @@
 package com.medicare.android.feature.notifications
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,8 +32,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import com.medicare.android.core.designsystem.MedicareColors
 import com.medicare.android.core.network.MedicareApiClient
 import com.medicare.android.core.network.NotificationDeviceDto
@@ -49,19 +52,60 @@ import com.medicare.android.core.ui.StatusPill
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private class LocalDeviceCache(context: Context) {
+    private val prefs = context.getSharedPreferences("medicare_registered_devices", Context.MODE_PRIVATE)
+
+    fun load(): List<NotificationDeviceDto> {
+        val raw = prefs.getString("items", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val obj = arr.getJSONObject(i)
+                NotificationDeviceDto(
+                    id = obj.optLong("id"),
+                    platform = obj.optString("platform", "android"),
+                    active = obj.optBoolean("active", true),
+                    createdAt = obj.optLong("createdAt"),
+                    lastSeenAt = obj.optLong("lastSeenAt"),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(items: List<NotificationDeviceDto>) {
+        val arr = JSONArray().apply {
+            items.forEach { d ->
+                put(
+                    JSONObject()
+                        .put("id", d.id)
+                        .put("platform", d.platform)
+                        .put("active", d.active)
+                        .put("createdAt", d.createdAt)
+                        .put("lastSeenAt", d.lastSeenAt),
+                )
+            }
+        }
+        prefs.edit { putString("items", arr.toString()) }
+    }
+}
 
 @Composable
 fun NotificationsScreen(api: MedicareApiClient, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val deviceCache = remember(context) { LocalDeviceCache(context) }
     val scope = rememberCoroutineScope()
     var tabIndex by remember { mutableIntStateOf(0) }
     var notifications by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
     var preferences by remember { mutableStateOf<NotificationPreferencesDto?>(null) }
-    var registeredDevices by remember { mutableStateOf<List<NotificationDeviceDto>>(emptyList()) }
+    var registeredDevices by remember { mutableStateOf(deviceCache.load()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(refreshKey) {
         loading = true
@@ -155,7 +199,9 @@ fun NotificationsScreen(api: MedicareApiClient, onBack: () -> Unit) {
                         actionError = null
                         runCatching { api.registerDevice("android", token) }
                             .onSuccess { device ->
-                                registeredDevices = (registeredDevices.filterNot { it.id == device.id } + device)
+                                val updated = (registeredDevices.filterNot { it.id == device.id } + device)
+                                registeredDevices = updated
+                                deviceCache.save(updated)
                                 banner = "Đã đăng ký thiết bị Android nhận thông báo."
                             }
                             .onFailure { actionError = it.message ?: "Không thể đăng ký thiết bị." }
@@ -166,7 +212,9 @@ fun NotificationsScreen(api: MedicareApiClient, onBack: () -> Unit) {
                         actionError = null
                         runCatching { api.revokeDevice(deviceId) }
                             .onSuccess {
-                                registeredDevices = registeredDevices.filterNot { it.id == deviceId }
+                                val updated = registeredDevices.filterNot { it.id == deviceId }
+                                registeredDevices = updated
+                                deviceCache.save(updated)
                                 banner = "Đã gỡ thiết bị nhận thông báo."
                             }
                             .onFailure { actionError = it.message ?: "Không thể gỡ thiết bị." }

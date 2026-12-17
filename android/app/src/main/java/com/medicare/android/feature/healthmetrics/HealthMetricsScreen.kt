@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,7 +57,7 @@ fun HealthMetricsScreen(api: MedicareApiClient) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<HealthMetricItem?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var hideTarget by remember { mutableStateOf<HealthMetricItem?>(null) }
@@ -279,18 +280,16 @@ private fun HealthMetricFormDialog(
                 onClick = {
                     val primary = primaryText.replace(',', '.').toDoubleOrNull()
                     val secondary = if (type == MetricType.BLOOD_PRESSURE) secondaryText.replace(',', '.').toDoubleOrNull() else null
-                    if (primary == null || primary <= 0) {
-                        formError = "Vui lòng nhập giá trị hợp lệ."
+                    val validationError = HealthMetricValidator.validate(type, primary, secondary)
+                    if (validationError != null) {
+                        formError = validationError
                         return@Button
                     }
-                    if (type == MetricType.BLOOD_PRESSURE && (secondary == null || secondary <= 0)) {
-                        formError = "Vui lòng nhập cả huyết áp tâm thu và tâm trương."
-                        return@Button
-                    }
+                    val validPrimary = primary!!
                     scope.launch {
                         saving = true
                         formError = null
-                        runCatching { onSubmit(type, primary, secondary, note) }
+                        runCatching { onSubmit(type, validPrimary, secondary, note) }
                             .onFailure { formError = it.message ?: "Không thể lưu chỉ số." }
                         saving = false
                     }

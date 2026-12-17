@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$BaseUrl = 'http://localhost:8080',
     [string]$PatientEmail = 'patient@local.test',
     [string]$PatientPassword = 'Patient@1234',

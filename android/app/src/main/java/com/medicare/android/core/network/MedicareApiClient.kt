@@ -1,6 +1,7 @@
 package com.medicare.android.core.network
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +15,7 @@ import java.util.UUID
 
 class ApiException(val status: Int? = null, override val message: String) : RuntimeException(message)
 
-private fun vietnameseErrorMessage(status: Int?, code: String?): String {
+internal fun vietnameseErrorMessage(status: Int?, code: String?): String {
     val normalized = code?.uppercase()
     return when {
         normalized == "INVALID_CREDENTIALS" -> "Email hoặc mật khẩu không đúng."
@@ -24,15 +25,15 @@ private fun vietnameseErrorMessage(status: Int?, code: String?): String {
         normalized == "FORBIDDEN" -> "Bạn không có quyền thực hiện thao tác này."
         normalized == "INVALID_INPUT" -> "Thông tin nhập vào chưa hợp lệ. Vui lòng kiểm tra lại."
         normalized == "NOT_FOUND" || normalized?.endsWith("_NOT_FOUND") == true -> "Không tìm thấy dữ liệu yêu cầu."
-        normalized?.contains("CONFLICT") == true || normalized?.endsWith("_IN_USE") == true || status == 409 -> "Dữ liệu đã thay đổi hoặc bị trùng. Vui lòng tải lại và thử lại."
         normalized == "SHIFT_UNAVAILABLE" -> "Khung giờ khám này không còn trống."
-        normalized == "IDEMPOTENCY_CONFLICT" -> "Yêu cầu đặt lịch này đã được xử lý trước đó."
-        normalized == "INVALID_STATE" -> "Trạng thái hiện tại không cho phép thao tác này."
+        normalized == "IDEMPOTENCY_CONFLICT" -> "Yêu cầu này đã được xử lý trước đó."
+        normalized == "INVALID_STATE" -> "Trạng thái hoặc thời điểm hiện tại không cho phép thao tác này (ví dụ: chỉ được huỷ hoặc đổi lịch trước giờ khám tối thiểu 24 giờ)."
         normalized == "MIN_LEAD" -> "Thời gian đặt hoặc đổi lịch chưa đủ sớm theo quy định."
         normalized == "CHANNEL_UNAVAILABLE" -> "Kênh thông báo này hiện chưa sẵn sàng."
         normalized == "DEVICE_REQUIRED" -> "Vui lòng đăng ký thiết bị trước khi bật thông báo đẩy."
         normalized == "ALREADY_PAID" -> "Lịch hẹn này đã được đặt cọc thành công trước đó."
         normalized == "DEPOSIT_EXPIRED" -> "Mã QR đặt cọc đã hết hạn. Vui lòng tạo mã QR mới."
+        normalized?.contains("CONFLICT") == true || normalized?.endsWith("_IN_USE") == true || status == 409 -> "Dữ liệu đã thay đổi hoặc bị trùng. Vui lòng tải lại và thử lại."
         status == 401 -> "Email hoặc mật khẩu không đúng, hoặc phiên đăng nhập đã hết hạn."
         status == 403 -> "Bạn không có quyền thực hiện thao tác này."
         status == 404 -> "Không tìm thấy dữ liệu yêu cầu."
@@ -45,7 +46,7 @@ private fun vietnameseErrorMessage(status: Int?, code: String?): String {
     }
 }
 
-class MedicareSessionStore(context: Context) {
+class MedicareSessionStore(private val context: Context) {
     private val preferences = EncryptedSharedPreferences.create(
         context,
         "medicare_session",
@@ -55,11 +56,18 @@ class MedicareSessionStore(context: Context) {
     )
 
     fun token(): String? = preferences.getString("token", null)
-    fun save(token: String) = preferences.edit().putString("token", token).apply()
-    fun clear() = preferences.edit().clear().apply()
+    fun save(token: String) = preferences.edit { putString("token", token) }
+    fun clear() {
+        preferences.edit { clear() }
+        context.getSharedPreferences("medicare_registered_devices", Context.MODE_PRIVATE).edit { clear() }
+    }
 }
 
-class MedicareApiClient(private val environment: ApiEnvironment, private val sessions: MedicareSessionStore) {
+class MedicareApiClient(
+    private val environment: ApiEnvironment,
+    private val sessions: MedicareSessionStore,
+    private val onUnauthorized: () -> Unit = {},
+) {
 
     // --- Authentication ---
 
@@ -106,11 +114,12 @@ class MedicareApiClient(private val environment: ApiEnvironment, private val ses
         phone: String?,
         address: String?,
     ): PatientProfileDto = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("fullName", fullName.trim())
-        if (!birthDate.isNullOrBlank()) body.put("birthDate", birthDate.trim())
+        val body = JSONObject()
+            .put("fullName", fullName.trim())
+            .put("birthDate", birthDate?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+            .put("phone", phone?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+            .put("address", address?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
         if (!sex.isNullOrBlank()) body.put("sex", sex.trim())
-        if (!phone.isNullOrBlank()) body.put("phone", phone.trim())
-        if (!address.isNullOrBlank()) body.put("address", address.trim())
         JSONObject(request("/api/v1/me/profile", "PATCH", body)).toProfile()
     }
 
@@ -444,6 +453,8 @@ class MedicareApiClient(private val environment: ApiEnvironment, private val ses
         requestWithHeaders(path, method, body, emptyMap())
 
     private fun requestWithHeaders(path: String, method: String, body: JSONObject?, extraHeaders: Map<String, String>): String {
+        val requiresBody = method in setOf("POST", "PUT", "PATCH")
+        val payloadBytes = body?.toString()?.toByteArray(Charsets.UTF_8)
         val connection = (URL(environment.baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 10_000
@@ -451,18 +462,29 @@ class MedicareApiClient(private val environment: ApiEnvironment, private val ses
             setRequestProperty("Accept", "application/json")
             sessions.token()?.let { setRequestProperty("Authorization", "Bearer $it") }
             extraHeaders.forEach { (key, value) -> setRequestProperty(key, value) }
-            if (body != null) {
+            if (payloadBytes != null) {
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setFixedLengthStreamingMode(payloadBytes.size)
+            } else if (requiresBody) {
+                doOutput = true
+                setFixedLengthStreamingMode(0)
             }
         }
         try {
-            body?.let { connection.outputStream.use { output -> output.write(it.toString().toByteArray(Charsets.UTF_8)) } }
+            if (payloadBytes != null) {
+                connection.outputStream.use { output -> output.write(payloadBytes) }
+            } else if (requiresBody) {
+                connection.outputStream.use { /* send empty request body for POST/PUT/PATCH */ }
+            }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val content = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                if (status == 401) sessions.clear()
+                if (status == 401 && !path.startsWith("/api/v1/auth/login") && !path.startsWith("/api/v1/auth/register")) {
+                    sessions.clear()
+                    onUnauthorized()
+                }
                 val code = runCatching { JSONObject(content).optString("code") }.getOrDefault("").ifBlank { null }
                 throw ApiException(status, vietnameseErrorMessage(status, code))
             }

@@ -75,7 +75,7 @@ fun RemindersScreen(api: MedicareApiClient, initialTab: Int = 0) {
     var error by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
 
     var showCreatePlan by remember { mutableStateOf(false) }
     var editPlan by remember { mutableStateOf<MedicationReminderPlanDto?>(null) }
@@ -135,10 +135,23 @@ fun RemindersScreen(api: MedicareApiClient, initialTab: Int = 0) {
                 plans = medPlans,
                 onCreateNew = { showCreatePlan = true; banner = null; actionError = null },
                 onRecordIntake = { plan, status ->
+                    val dueEpoch = MedicationScheduleCalculator.latestDueScheduledEpoch(plan, System.currentTimeMillis() / 1000)
+                    if (dueEpoch == null) {
+                        banner = null
+                        actionError = "Chưa đến khung giờ uống thuốc nào của kế hoạch ${plan.medicationName} để ghi nhận."
+                        return@MedicationRemindersTab
+                    }
                     scope.launch {
                         actionError = null
-                        runCatching { api.recordMedicationIntake(plan.id, status) }
-                            .onSuccess { banner = if (status == "taken") "Đã ghi nhận đã uống ${plan.medicationName}." else "Đã ghi nhận bỏ qua liều ${plan.medicationName}." }
+                        banner = null
+                        runCatching { api.recordMedicationIntake(plan.id, status, dueEpoch) }
+                            .onSuccess {
+                                banner = if (status == "taken") {
+                                    "Đã ghi nhận đã uống ${plan.medicationName} (liều ${MedicareFormatters.formatDateTime(dueEpoch)})."
+                                } else {
+                                    "Đã ghi nhận bỏ qua liều ${plan.medicationName} (${MedicareFormatters.formatDateTime(dueEpoch)})."
+                                }
+                            }
                             .onFailure { actionError = it.message ?: "Không thể ghi nhận lần uống." }
                     }
                 },
@@ -174,13 +187,14 @@ fun RemindersScreen(api: MedicareApiClient, initialTab: Int = 0) {
         EditMedicationPlanDialog(
             plan = plan,
             onDismiss = { editPlan = null },
-            onSubmit = { localTime, status ->
+            onSubmit = { updatedTimes, status ->
+                val timesChanged = updatedTimes != plan.times
                 api.updateMedicationReminder(
                     id = plan.id,
-                    startsOn = plan.startsOn,
-                    endsOn = plan.endsOn,
-                    timezone = plan.timezone,
-                    times = listOf(ReminderTimeDto(localTime, plan.times.firstOrNull()?.weekdaysMask ?: 127)),
+                    startsOn = if (timesChanged) plan.startsOn else null,
+                    endsOn = if (timesChanged) plan.endsOn else null,
+                    timezone = if (timesChanged) plan.timezone else null,
+                    times = if (timesChanged) updatedTimes else null,
                     status = status,
                 )
                 editPlan = null
@@ -308,7 +322,7 @@ private fun MedicationRemindersTab(
             }
         } else {
             items(plans, key = { it.id }) { plan ->
-                val isStopped = plan.status.equals("stopped", ignoreCase = true)
+                val isStopped = plan.status.lowercase() in setOf("stopped", "completed")
                 MedicareCard {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -439,10 +453,14 @@ private fun CreateMedicationPlanDialog(
 private fun EditMedicationPlanDialog(
     plan: MedicationReminderPlanDto,
     onDismiss: () -> Unit,
-    onSubmit: suspend (String, String) -> Unit,
+    onSubmit: suspend (List<ReminderTimeDto>, String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var localTime by remember(plan) { mutableStateOf(plan.times.firstOrNull()?.localTime ?: "08:00") }
+    val timeRegex = remember { Regex("^([01]\\d|2[0-3]):[0-5]\\d$") }
+    var times by remember(plan) {
+        mutableStateOf(plan.times.ifEmpty { listOf(ReminderTimeDto("08:00", 127)) })
+    }
+    var newTimeText by remember { mutableStateOf("") }
     var paused by remember(plan) { mutableStateOf(plan.status.equals("paused", ignoreCase = true)) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -451,9 +469,52 @@ private fun EditMedicationPlanDialog(
         onDismissRequest = onDismiss,
         title = { Text("Điều chỉnh ${plan.medicationName}", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MessageBanner(error, isError = true)
-                OutlinedTextField(value = localTime, onValueChange = { localTime = it }, label = { Text("Giờ uống (HH:mm)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Các khung giờ nhắc (HH:mm)", style = MaterialTheme.typography.labelSmall, color = MedicareColors.Muted)
+                times.forEachIndexed { idx, slot ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = slot.localTime,
+                            onValueChange = { updated ->
+                                times = times.mapIndexed { i, item -> if (i == idx) item.copy(localTime = updated) else item }
+                            },
+                            label = { Text("Giờ #${idx + 1}") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (times.size > 1) {
+                            TextButton(onClick = { times = times.filterIndexed { i, _ -> i != idx } }) {
+                                Text("Xoá", color = MedicareColors.Danger)
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newTimeText,
+                        onValueChange = { newTimeText = it },
+                        label = { Text("Thêm giờ mới (vd: 20:00)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val trimmed = newTimeText.trim()
+                            if (!timeRegex.matches(trimmed)) {
+                                error = "Giờ uống phải theo định dạng HH:mm (ví dụ 08:00 hoặc 20:30)."
+                                return@OutlinedButton
+                            }
+                            if (times.any { it.localTime == trimmed }) {
+                                error = "Khung giờ $trimmed đã tồn tại."
+                                return@OutlinedButton
+                            }
+                            error = null
+                            times = times + ReminderTimeDto(trimmed, times.firstOrNull()?.weekdaysMask ?: 127)
+                            newTimeText = ""
+                        },
+                    ) { Text("+ Thêm") }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Tạm dừng nhắc nhở", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = paused, onCheckedChange = { paused = it })
@@ -464,10 +525,15 @@ private fun EditMedicationPlanDialog(
             Button(
                 enabled = !saving,
                 onClick = {
+                    val cleaned = times.map { it.copy(localTime = it.localTime.trim()) }
+                    if (cleaned.isEmpty() || cleaned.any { !timeRegex.matches(it.localTime) }) {
+                        error = "Vui lòng nhập các khung giờ hợp lệ theo định dạng HH:mm."
+                        return@Button
+                    }
                     scope.launch {
                         saving = true
                         error = null
-                        runCatching { onSubmit(localTime, if (paused) "paused" else "active") }
+                        runCatching { onSubmit(cleaned, if (paused) "paused" else "active") }
                             .onFailure { error = it.message ?: "Không thể cập nhật kế hoạch." }
                         saving = false
                     }

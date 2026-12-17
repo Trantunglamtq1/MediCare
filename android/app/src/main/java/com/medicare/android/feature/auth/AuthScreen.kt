@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -66,6 +67,7 @@ fun AuthScreen(api: MedicareApiClient, onLogin: (ClientIdentity) -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(MedicareColors.Mint)
+            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -116,6 +118,9 @@ fun AuthScreen(api: MedicareApiClient, onLogin: (ClientIdentity) -> Unit) {
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Mật khẩu") },
+                    supportingText = if (isRegister) {
+                        { Text("Tối thiểu 12 ký tự") }
+                    } else null,
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -132,15 +137,28 @@ fun AuthScreen(api: MedicareApiClient, onLogin: (ClientIdentity) -> Unit) {
                 Button(
                     enabled = !loading,
                     onClick = {
-                        if (email.isBlank() || password.isBlank() || (isRegister && fullName.isBlank())) {
+                        val trimmedEmail = email.trim()
+                        if (trimmedEmail.isBlank() || password.isBlank() || (isRegister && fullName.isBlank())) {
                             error = "Vui lòng điền đầy đủ thông tin."
+                            return@Button
+                        }
+                        if (!trimmedEmail.contains("@") || !trimmedEmail.substringAfter("@").contains(".")) {
+                            error = "Địa chỉ email chưa đúng định dạng."
+                            return@Button
+                        }
+                        if (isRegister && password.length < 12) {
+                            error = "Mật khẩu đăng ký cần tối thiểu 12 ký tự."
+                            return@Button
+                        }
+                        if (password.length > 128) {
+                            error = "Mật khẩu không được vượt quá 128 ký tự."
                             return@Button
                         }
                         scope.launch {
                             loading = true
                             error = null
                             runCatching {
-                                if (isRegister) api.register(email, fullName, password) else api.login(email, password)
+                                if (isRegister) api.register(trimmedEmail, fullName, password) else api.login(trimmedEmail, password)
                             }.onSuccess { onLogin(it) }
                                 .onFailure { error = if (it is ApiException) it.message else "Không thể kết nối tới máy chủ MediCare." }
                             loading = false
@@ -176,6 +194,7 @@ fun NonPatientRoleScreen(identity: ClientIdentity, onLogout: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(MedicareColors.Background)
+            .safeDrawingPadding()
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

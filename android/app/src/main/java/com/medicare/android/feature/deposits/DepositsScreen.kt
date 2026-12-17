@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,10 @@ import com.medicare.android.core.ui.SectionDivider
 import com.medicare.android.core.ui.StatusPill
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
+
+private const val MIN_DEPOSIT_MINOR = 10_000L
+private const val MAX_DEPOSIT_MINOR = 100_000_000L
 
 @Composable
 fun DepositsScreen(api: MedicareApiClient, onBack: () -> Unit) {
@@ -70,8 +75,9 @@ fun DepositsScreen(api: MedicareApiClient, onBack: () -> Unit) {
     var deposits by remember { mutableStateOf<List<DepositDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
     var selectedDeposit by remember { mutableStateOf<DepositDto?>(null) }
+    var recreateForDeposit by remember { mutableStateOf<DepositDto?>(null) }
 
     LaunchedEffect(statusFilter, refreshKey) {
         loading = true
@@ -126,7 +132,7 @@ fun DepositsScreen(api: MedicareApiClient, onBack: () -> Unit) {
                     MedicareCard(onClick = { selectedDeposit = dep }) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(dep.code, style = MaterialTheme.typography.labelMedium, color = MedicareColors.Muted)
-                            StatusPill(dep.status)
+                            StatusPill(dep.status, MedicareFormatters.depositStatusLabel(dep.status))
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -152,6 +158,24 @@ fun DepositsScreen(api: MedicareApiClient, onBack: () -> Unit) {
             onDismiss = { selectedDeposit = null },
             onUpdated = {
                 selectedDeposit = it
+                refreshKey++
+            },
+            onCreateNew = {
+                selectedDeposit = null
+                recreateForDeposit = dep
+            },
+        )
+    }
+
+    recreateForDeposit?.let { dep ->
+        CreateDepositDialog(
+            api = api,
+            appointmentId = dep.appointmentId,
+            appointmentCode = dep.appointmentCode,
+            onDismiss = { recreateForDeposit = null },
+            onCreated = { created ->
+                recreateForDeposit = null
+                selectedDeposit = created
                 refreshKey++
             },
         )
@@ -231,9 +255,18 @@ fun CreateDepositDialog(
             Button(
                 enabled = !submitting && !loading,
                 onClick = {
-                    val amount = amountText.toLongOrNull()
-                    if (amount == null || amount < 10_000L) {
-                        error = "Số tiền cọc tối thiểu là 10.000 ₫."
+                    val trimmed = amountText.trim()
+                    if (trimmed.isEmpty()) {
+                        error = "Vui lòng nhập số tiền đặt cọc."
+                        return@Button
+                    }
+                    val amount = trimmed.toLongOrNull()
+                    if (amount == null || amount > MAX_DEPOSIT_MINOR) {
+                        error = "Số tiền cọc tối đa là ${MedicareFormatters.formatVnd(MAX_DEPOSIT_MINOR)}."
+                        return@Button
+                    }
+                    if (amount < MIN_DEPOSIT_MINOR) {
+                        error = "Số tiền cọc tối thiểu là ${MedicareFormatters.formatVnd(MIN_DEPOSIT_MINOR)}."
                         return@Button
                     }
                     scope.launch {
@@ -260,6 +293,7 @@ fun DepositQrDialog(
     initialDeposit: DepositDto,
     onDismiss: () -> Unit,
     onUpdated: (DepositDto) -> Unit,
+    onCreateNew: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -272,6 +306,14 @@ fun DepositQrDialog(
     LaunchedEffect(deposit.id, deposit.status) {
         while (deposit.status == "pending") {
             nowSec = System.currentTimeMillis() / 1000
+            if (nowSec >= deposit.expiresAt) {
+                runCatching { api.getDeposit(deposit.id) }
+                    .onSuccess {
+                        deposit = it
+                        onUpdated(it)
+                    }
+                break
+            }
             delay(1000)
         }
     }
@@ -279,14 +321,17 @@ fun DepositQrDialog(
     val remaining = (deposit.expiresAt - nowSec).coerceAtLeast(0L)
     val mins = remaining / 60
     val secs = remaining % 60
-    val countdownText = String.format("%02d:%02d", mins, secs)
+    val countdownText = String.format(Locale.US, "%02d:%02d", mins, secs)
+    val isPendingActive = deposit.status == "pending" && remaining > 0L
+    val isExpired = deposit.status == "expired" || (deposit.status == "pending" && remaining <= 0L)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Quét mã VietQR", fontWeight = FontWeight.Bold)
-                StatusPill(deposit.status)
+                val pillStatus = if (isExpired) "expired" else deposit.status
+                StatusPill(pillStatus, MedicareFormatters.depositStatusLabel(pillStatus))
             }
         },
         text = {
@@ -298,19 +343,31 @@ fun DepositQrDialog(
                 MessageBanner(message, isError = false)
                 MessageBanner(error, isError = true)
 
-                if (deposit.status == "pending") {
+                if (isPendingActive) {
                     QrCodeView(payload = deposit.qrPayload, size = 210.dp)
                     Surface(
-                        color = if (remaining > 0) MedicareColors.MintSoft else MedicareColors.DangerSoft,
+                        color = MedicareColors.MintSoft,
                         shape = RoundedCornerShape(99.dp),
                     ) {
                         Text(
-                            text = if (remaining > 0) "Mã QR hết hạn sau $countdownText" else "Mã QR đã hết hạn",
-                            color = if (remaining > 0) MedicareColors.PrimaryDark else MedicareColors.Danger,
+                            text = "Mã QR hết hạn sau $countdownText",
+                            color = MedicareColors.PrimaryDark,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         )
+                    }
+                } else if (isExpired) {
+                    Surface(color = MedicareColors.DangerSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Mã QR đặt cọc đã hết hạn", color = MedicareColors.Danger, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Vui lòng tạo mã VietQR mới để tiếp tục đặt cọc cho lịch hẹn này.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MedicareColors.DeepInk,
+                            )
+                        }
                     }
                 } else if (deposit.status == "paid") {
                     Surface(color = MedicareColors.SuccessSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
@@ -351,7 +408,7 @@ fun DepositQrDialog(
                     deposit.refundReason?.let { InfoRow("Lý do hoàn cọc", it) }
                 }
 
-                if (deposit.status == "pending" && remaining > 0) {
+                if (isPendingActive) {
                     Spacer(Modifier.height(4.dp))
                     Button(
                         enabled = !busy,
@@ -394,6 +451,15 @@ fun DepositQrDialog(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MedicareColors.Danger),
                     ) {
                         Text("Huỷ yêu cầu cọc")
+                    }
+                } else if ((isExpired || deposit.status == "cancelled") && onCreateNew != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = onCreateNew,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = MedicareColors.PrimaryDark),
+                    ) {
+                        Text("Tạo mã VietQR mới")
                     }
                 }
             }

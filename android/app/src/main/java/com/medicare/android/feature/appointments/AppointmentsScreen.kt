@@ -10,13 +10,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -25,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,7 +76,7 @@ fun AppointmentsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
     var cancelTarget by remember { mutableStateOf<AppointmentDto?>(null) }
     var rescheduleTarget by remember { mutableStateOf<AppointmentDto?>(null) }
     var detailTarget by remember { mutableStateOf<AppointmentDto?>(null) }
@@ -144,7 +150,8 @@ fun AppointmentsScreen(
                 items(appointments, key = { it.id }) { appt ->
                     val doctorName = doctorMap[appt.doctorId]?.fullName ?: "Bác sĩ phụ trách"
                     val clinicName = clinicMap[appt.clinicId]?.name ?: "Cơ sở MediCare"
-                    val canModify = appt.status.lowercase() in setOf("booked", "pending", "pending_confirmation", "requested", "confirmed")
+                    val nowSec = System.currentTimeMillis() / 1000
+                    val canModify = appt.status.lowercase() in setOf("booked", "pending", "pending_confirmation", "requested", "confirmed") && appt.startsAt > nowSec
                     val deposit = depositsByAppointment[appt.id]
                     MedicareCard(onClick = { detailTarget = appt }) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -170,7 +177,7 @@ fun AppointmentsScreen(
                                     color = MedicareColors.DeepInk,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                StatusPill(deposit.status)
+                                StatusPill(deposit.status, MedicareFormatters.depositStatusLabel(deposit.status))
                             }
                         }
                         if (!appt.reason.isNullOrBlank()) {
@@ -207,6 +214,14 @@ fun AppointmentsScreen(
                                 ) {
                                     Text("Huỷ lịch")
                                 }
+                            }
+                        } else if (deposit != null) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = { qrDepositTarget = deposit },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Xem biên lai đặt cọc")
                             }
                         }
                     }
@@ -296,6 +311,11 @@ fun AppointmentsScreen(
                 qrDepositTarget = it
                 refreshKey++
             },
+            onCreateNew = {
+                val appt = appointments.firstOrNull { it.id == dep.appointmentId }
+                qrDepositTarget = null
+                if (appt != null) createDepositFor = appt
+            },
         )
     }
 }
@@ -309,6 +329,7 @@ private fun RescheduleDialog(
 ) {
     val scope = rememberCoroutineScope()
     var slots by remember { mutableStateOf<List<AvailabilitySlotDto>>(emptyList()) }
+    var selectedDate by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<AvailabilitySlotDto?>(null) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -318,10 +339,18 @@ private fun RescheduleDialog(
         loading = true
         val now = System.currentTimeMillis() / 1000
         runCatching { api.listDoctorAvailability(appointment.doctorId, now, now + 180L * 86400) }
-            .onSuccess { slots = it }
+            .onSuccess { list ->
+                val filtered = list.filter { it.id != appointment.shiftId }
+                slots = filtered
+                selectedDate = filtered.map { MedicareFormatters.formatDate(it.startsAt) }.firstOrNull()
+            }
             .onFailure { error = it.message ?: "Không thể tải khung giờ trống." }
         loading = false
     }
+
+    val groupedByDate = remember(slots) { slots.groupBy { MedicareFormatters.formatDate(it.startsAt) } }
+    val dateKeys = remember(groupedByDate) { groupedByDate.keys.toList() }
+    val daySlots = remember(groupedByDate, selectedDate) { selectedDate?.let { groupedByDate[it] }.orEmpty() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -332,22 +361,45 @@ private fun RescheduleDialog(
                 when {
                     loading -> Text("Đang tải khung giờ trống...", color = MedicareColors.Muted)
                     slots.isEmpty() -> Text("Hiện chưa có khung giờ trống khác của bác sĩ này.", color = MedicareColors.Muted)
-                    else -> slots.take(8).forEach { slot ->
-                        val chosen = selected?.id == slot.id
-                        Surface(
-                            onClick = { selected = slot },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (chosen) MedicareColors.MintSoft else MedicareColors.Background,
-                            border = BorderStroke(1.dp, if (chosen) MedicareColors.Primary else MedicareColors.Line),
-                            modifier = Modifier.fillMaxWidth(),
+                    else -> {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(dateKeys) { dateLabel ->
+                                val count = groupedByDate[dateLabel]?.size ?: 0
+                                FilterChip(
+                                    selected = selectedDate == dateLabel,
+                                    onClick = { selectedDate = dateLabel; selected = null },
+                                    label = { Text("$dateLabel ($count)") },
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = MedicareFormatters.formatTimeRange(slot.startsAt, slot.endsAt),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MedicareColors.DeepInk,
-                                fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(12.dp),
-                            )
+                            daySlots.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pair.forEach { slot ->
+                                        val chosen = selected?.id == slot.id
+                                        val timePart = MedicareFormatters.formatTimeRange(slot.startsAt, slot.endsAt).substringAfter("· ").trim()
+                                        Surface(
+                                            onClick = { selected = slot },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (chosen) MedicareColors.MintSoft else MedicareColors.Background,
+                                            border = BorderStroke(1.dp, if (chosen) MedicareColors.Primary else MedicareColors.Line),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(
+                                                text = timePart,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (chosen) MedicareColors.PrimaryDark else MedicareColors.DeepInk,
+                                                fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+                                                modifier = Modifier.padding(10.dp),
+                                            )
+                                        }
+                                    }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
