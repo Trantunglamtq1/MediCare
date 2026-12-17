@@ -1,274 +1,74 @@
 # MediCare
 
-Kho mã nguồn MediCare, được tổ chức cho ứng dụng Android, backend, web và cơ sở dữ liệu.
+Hệ thống đặt lịch khám, quản lý hồ sơ sức khỏe và đặt cọc thanh toán VietQR theo kiến trúc **Clean Architecture**, gồm 4 thành phần chính: **Backend (Java 25 / Spring Boot)**, **Web (React / TypeScript)**, **Android (Kotlin / Jetpack Compose)** và **Database (SQLite / Flyway)**.
 
 ## Cấu trúc thư mục
 
 ```text
 MediCare/
-├── android/
-├── backend/
-├── web/
-├── database/
-├── docs/
-├── .github/
-│   └── workflows/
-├── .gitignore
-├── AGENTS.md
+├── android/               # Ứng dụng Android cho bệnh nhân (Kotlin + Jetpack Compose)
+├── backend/               # REST API & nghiệp vụ (Java 25 + Spring Boot + JPA + Flyway)
+├── web/                   # Ứng dụng Web cho Bệnh nhân, Bác sĩ, Quản trị viên (React + Vite)
+├── database/              # Migration SQL (001 -> 013), công cụ manage.py & Python tests
+├── docker/                # Dockerfile, cấu hình Nginx proxy và hướng dẫn Docker
+├── tools/                 # Script hỗ trợ phát triển (seed-dev.ps1 nạp dữ liệu mẫu tiếng Việt)
+├── .github/workflows/     # CI tự động chạy kiểm thử Backend và Database
+├── docker-compose.yml     # Chạy đồng bộ Backend + Web bằng Docker
 └── README.md
 ```
 
-| Thư mục | Mục đích |
-| --- | --- |
-| `android/` | Mã nguồn ứng dụng Android |
-| `backend/` | Mã nguồn API và xử lý nghiệp vụ |
-| `web/` | Mã nguồn giao diện web |
-| `database/` | Schema, migration và dữ liệu mẫu |
-| `docs/` | Tài liệu local, không theo dõi bằng Git |
-| `.github/workflows/` | Cấu hình GitHub Actions |
+> **Tài liệu & cấu hình chỉ lưu local (Git bỏ qua):** `docs/`, `AGENTS.md`, `.agents/`, `.specify/`, `.cache/`, `.env` và các file `*.sqlite` không được theo dõi trong Git. Không dùng `git add -f` để đưa các thư mục này lên GitHub.
 
-`docs/`, `AGENTS.md` và công cụ phát triển chỉ tồn tại local, không có trong checkout từ GitHub.
+## Kiến trúc và chức năng hiện có
 
-## Trạng thái
+| Thành phần | Công nghệ & phạm vi đã hoàn thiện | Kiểm thử |
+| --- | --- | --- |
+| **Database** | SQLite dùng chung, 13 migration (`001_initial.sql` → `013_appointment_deposits.sql`), khóa ngoại, trigger bảo vệ lịch sử và đặt lịch, bảng cấu hình/giao dịch đặt cọc. Xem [database/README.md](database/README.md). | 44 bài test Python (`unittest`) |
+| **Backend** | Java 25 (LTS), Spring Boot, Hibernate (`validate`), Flyway, tổ chức theo Clean Architecture (`domain` / `application` / `adapter`). Đầy đủ API F00–F23: xác thực Bearer token + RBAC, quản trị chuyên khoa/cơ sở/bác sĩ/bệnh nhân/thuốc, hồ sơ cá nhân, tìm bác sĩ, đặt/hủy/đổi lịch, ca làm việc, duyệt lịch, bệnh án, đơn thuốc, tái khám, nhắc lịch, nhắc uống thuốc, chỉ số sức khỏe, thông báo và **đặt cọc lịch khám + tạo mã VietQR EMVCo (CRC-16)**. Xem [backend/README.md](backend/README.md). | 136 bài test Java (bao gồm `ArchitectureTests`, `MigrationTests`, `VietQrPayloadTests`, `DepositUseCaseTests`, `DepositHttpTests`) |
+| **Web** | React 19, TypeScript, Vite (Nginx reverse proxy `/api/*` trong Docker). Giao diện tiếng Việt đầy đủ cho cả 3 vai trò **Bệnh nhân**, **Bác sĩ** và **Quản trị viên**, kèm màn hình tạo/quét mã VietQR đặt cọc và trang cấu hình/đối soát đặt cọc cho Admin. | `tsc -b && vite build` |
+| **Android** | Kotlin, Jetpack Compose, lưu token mã hóa bằng `EncryptedSharedPreferences`. Giao diện tiếng Việt đầy đủ cho **Bệnh nhân**: đăng nhập/đăng ký, tìm bác sĩ, đặt lịch gom nhóm theo ngày với khung 30 phút giờ hành chính, hủy/đổi lịch, **đặt cọc & hiển thị mã VietQR bằng ZXing**, lịch sử khám, kết quả & đơn thuốc, nhắc lịch/nhắc uống thuốc, chỉ số sức khỏe, thông báo và hồ sơ cá nhân. Xem [android/README.md](android/README.md). | `gradlew.bat assembleDebug` |
 
-Đã thiết kế database SQLite dùng chung cho backend, Android và web: 34 bảng nghiệp vụ,
-schema có phiên bản, dữ liệu giả lập và kiểm tra tích hợp. Backend Java 25 (LTS)/Spring Boot
-đã có health API và Flyway tiếp quản database có kiểm chứng/sao lưu. Kiểm thử tự động
-và GitHub Actions đi cùng mã nguồn. Android/web và API nghiệp vụ sẽ được triển khai tiếp.
+## Yêu cầu môi trường
 
-Xem [hướng dẫn chạy backend](backend/README.md).
+- **Chạy nhanh bằng Docker:** Docker Desktop (trạng thái **Engine running**).
+- **Chạy/kiểm thử Backend local:** JDK 25 (Maven Wrapper `./mvnw` tự tải Maven 3.9.9).
+- **Chạy/build Web local:** Node.js 20+ và `npm`.
+- **Build/chạy Android local:** Android Studio, Android SDK API 35, Gradle **JDK 17 hoặc JDK 21** (không dùng JDK 25 cho Android Gradle Plugin hiện tại).
+- **Kiểm thử Database:** Python 3.10+ (SQLite 3.37+, không cần thư viện ngoài).
 
-## Database SQLite
+## Khởi chạy nhanh với Docker
 
-Xem [hướng dẫn database](database/README.md). Thiết kế, ERD và từ điển dữ liệu
-nằm trong `docs/database/` trên máy làm việc, không được đưa lên GitHub.
+### 1. Tạo tài khoản Admin lần đầu (bootstrap) và chạy hệ thống
 
-```powershell
-python database/manage.py init
-python database/manage.py demo
-python -m unittest discover -s database/tests -v
-```
-
-Cần Python 3.10+ với SQLite 3.37+; không cần thư viện ngoài. Các tệp database nằm trong
-`database/data/` và không được commit. Backend được định hướng Java/Spring Boot,
-Hibernate/JPA và Flyway theo Clean Architecture. Công nghệ giao diện sẽ được chốt ở bước tương ứng.
-
-## Tài liệu và cấu hình phát triển local
-
-`docs/` chứa đặc tả, kế hoạch, checklist, nghiệp vụ, thiết kế và báo cáo chỉ lưu local.
-Các feature artifact nằm tại `docs/specs/`; checklist API và kiến trúc nằm trong
-`docs/api/` và `docs/architecture/`. Không dùng `git add -f` để đưa các tài liệu này lên GitHub.
-
-`AGENTS.md`, `.agents/`, `.specify/` và `.cache/` là công cụ/trạng thái phát triển local, cũng được Git bỏ qua.
-Các README hướng dẫn chạy, mã ứng dụng, migration SQL, kiểm thử và cấu hình build vẫn được version.
-Một checkout mới cần thiết lập công cụ và nhận tài liệu local riêng nếu cần tiếp tục workflow phát triển.
-
-## Làm việc với dự án
-
-- Tham khảo `AGENTS.md` trước khi phát triển tính năng.
-- Lưu cấu hình bí mật ở môi trường local; không commit mật khẩu, token hoặc dữ liệu cá nhân.
-- Bổ sung hướng dẫn cài đặt, chạy và kiểm thử khi từng thành phần được triển khai.
-
-## Chạy toàn bộ dự án bằng Docker
-
-Yêu cầu: Docker Desktop đang ở trạng thái **Engine running**.
-
-```powershell
-docker compose build
-docker compose up -d
-docker compose ps
-```
-
-Địa chỉ sau khi chạy:
-
-- Web: http://localhost:3000
-- Backend health: http://localhost:8080/actuator/health
-- SQLite được lưu trong Docker volume `medicare-data`.
-
-Web Docker dùng Nginx proxy `/api/*` đến backend nên không cần bật CORS riêng.
-Chi tiết Docker xem tại [docker/README.md](docker/README.md).
-
-## Chạy riêng từng thành phần
-
-Backend yêu cầu JDK 25:
-
-```powershell
-cd backend
-.\mvnw.cmd -B -ntp clean verify
-$env:MEDICARE_DB_PATH='E:\Medicare\database\data\backend-local.sqlite'
-java -jar target\medicare-backend-0.1.0-SNAPSHOT.jar
-```
-
-Web chạy với API thật qua Vite proxy `/api` đến backend:
-
-```powershell
-cd web
-npm.cmd ci
-npm.cmd run dev
-```
-
-Mở `http://localhost:5173`, đăng nhập bằng tài khoản backend; frontend không còn
-dùng dữ liệu demo cho các workspace đã có API.
-
-Android dùng cùng backend. Với Android Emulator, base URL mặc định là
-`http://10.0.2.2:8080`; thiết bị thật cần đổi sang địa chỉ LAN của máy chạy backend.
-Sau khi cài Android SDK và Gradle, chạy `gradlew.bat assembleDebug` trong thư mục
-`android`. Workspace Android hiện đã nối auth, profile, visits, results, reminders,
-notifications và health metrics với API thật.
-
-## Tài khoản local để kiểm thử role
-
-Không có tài khoản production hoặc mật khẩu cố định được commit trong repository.
-Các tài khoản trong test Java chỉ tồn tại trong database tạm của test.
-
-### Admin
-
-Tạo admin lần đầu bằng bootstrap. Đặt các biến môi trường **trước lần chạy đầu
-tiên**:
+Tạo file `.env` ở thư mục gốc (chỉ lưu local, không commit) hoặc đặt biến môi trường trước lần chạy đầu tiên:
 
 ```powershell
 $env:MEDICARE_BOOTSTRAP_ENABLED='true'
 $env:MEDICARE_ADMIN_EMAIL='admin@local.test'
 $env:MEDICARE_ADMIN_PASSWORD='Admin@123456'
-$env:MEDICARE_ADMIN_NAME='Local Admin'
-docker compose up -d
-```
+$env:MEDICARE_ADMIN_NAME='Quản trị viên MediCare'
 
-Đăng nhập API bằng `MEDICARE_ADMIN_EMAIL` và `MEDICARE_ADMIN_PASSWORD` bạn vừa đặt:
-
-```powershell
-$adminLogin = @{ email=$env:MEDICARE_ADMIN_EMAIL; password=$env:MEDICARE_ADMIN_PASSWORD } | ConvertTo-Json
-$adminSession = Invoke-RestMethod `
-  -Uri 'http://localhost:8080/api/v1/auth/login' `
-  -Method Post `
-  -ContentType 'application/json' `
-  -Body $adminLogin
-$adminSession.token
-```
-
-Không dùng mật khẩu mẫu này cho môi trường chia sẻ hoặc production.
-
-### Patient
-
-Patient được đăng ký qua F01; ví dụ PowerShell:
-
-```powershell
-$body = @{ email='patient@local.test'; fullName='Patient'; password='Patient@1234' } | ConvertTo-Json
-Invoke-RestMethod `
-  -Uri 'http://localhost:8080/api/v1/auth/register' `
-  -Method Post `
-  -ContentType 'application/json' `
-  -Body $body
-```
-
-Đăng nhập API để nhận Bearer token:
-
-```powershell
-$login = @{ email='patient@local.test'; password='Patient@1234' } | ConvertTo-Json
-$session = Invoke-RestMethod `
-  -Uri 'http://localhost:8080/api/v1/auth/login' `
-  -Method Post `
-  -ContentType 'application/json' `
-  -Body $login
-$session.token
-```
-
-Web và Android hiện dùng API auth thật; khi test backend thủ công, dùng token trả về
-từ `/api/v1/auth/login` trong header
-`Authorization: Bearer <token>`.
-
-### Doctor
-
-Backend hiện không tạo sẵn doctor account khi khởi động. Doctor phải được admin
-provision qua API F03 và cần `specialtyIds`/`clinicIds` hợp lệ. Database Docker
-sạch cũng chưa có sẵn clinic/specialty demo và hiện chưa có admin API tạo clinic,
-vì vậy chưa có doctor email/password mặc định nào có thể đăng nhập ngay.
-
-Muốn test role doctor, cần bổ sung dữ liệu clinic/specialty hợp lệ trước, sau đó
-admin gọi `POST /api/v1/admin/doctors` với email, mật khẩu và các ID tương ứng.
-Không dùng `database/seeds/demo.sql` trực tiếp cho database backend đang chạy vì
-script đó thuộc luồng database demo riêng và có thể làm sai ownership/migration.
-
-Các giá trị như `doctor@example.com` và `Synthetic-password-123` chỉ là fixture
-trong HTTP test database tạm thời; chúng không đăng nhập được vào database Docker.
-
-### Demo SQL accounts
-
-`database/seeds/demo.sql` chỉ chứa dữ liệu minh họa và các user demo bị đặt trạng
-thái `disabled`, không có mật khẩu sử dụng được. Không dùng chúng để đăng nhập.
-
-## Reset database Docker
-
-Lệnh sau xóa toàn bộ SQLite volume local và cần được xem là thao tác destructive:
-
-```powershell
-docker compose down -v
 docker compose up -d --build
-```
-
-### 8. Authentication, authorization và dữ liệu thật
-
-MediCare dùng Bearer token do backend cấp tại `/api/v1/auth/login`. Web lưu session trong
-`sessionStorage`; Android lưu token trong `EncryptedSharedPreferences`. Mọi request client
-đều tự gắn `Authorization: Bearer ...`; khi token hết hạn, client xoá session và yêu cầu đăng
-nhập lại.
-
-Backend là nơi quyết định quyền cuối cùng: `patient` chỉ thao tác dữ liệu của chính mình,
-`doctor` chỉ thao tác lịch/bệnh án được phân công, còn `admin` quản trị chuyên khoa, bác sĩ
-và trạng thái bệnh nhân. UI chỉ ẩn nút không phù hợp; không được coi việc ẩn nút là cơ chế bảo mật.
-
-Các thao tác ghi hiện có trên Web gồm: cập nhật hồ sơ; đặt, huỷ và đổi lịch; cài đặt nhắc lịch;
-tạo/dừng/ghi nhận nhắc uống thuốc; đánh dấu thông báo; CRUD chuyên khoa; tạo/cập nhật/khoá bác sĩ;
-khoá bệnh nhân; tạo ca làm việc; duyệt/từ chối lịch; tạo bệnh án; tạo đơn thuốc; và tạo lịch tái khám.
-Android patient cũng có hồ sơ, đặt/huỷ lịch, nhắc lịch, nhắc thuốc và đánh dấu thông báo.
-Mỗi thao tác gửi request thật tới backend và được ghi vào SQLite.
-
-Chạy seed một lần sau khi backend sẵn sàng:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\seed-dev.ps1 `
-  -AdminEmail admin@local.test -AdminPassword Admin@123456
-```
-
-Script gọi API thật qua backend để tạo hoặc tái sử dụng toàn bộ fixture nghiệp vụ: hai patient,
-một cơ sở khám, hai chuyên khoa, một bác sĩ, hai ca khám tương lai, hai lịch hẹn, một bệnh án
-đã hoàn tất, một thuốc và một đơn thuốc. Database nằm trong named volume `medicare-data`;
-chạy lại script không tạo bản ghi nghiệp vụ trùng. Không dùng `docker compose down -v` nếu muốn
-giữ dữ liệu test. Dữ liệu này là synthetic để kiểm thử, không phải dữ liệu bệnh nhân thật.
-
-## Hướng dẫn người dùng: đăng nhập và kiểm thử Web/Android
-
-Phần này là checklist chạy thử từ đầu đến cuối. Làm theo đúng thứ tự để tránh bỏ sót
-chức năng hoặc nhầm dữ liệu demo với dữ liệu thật.
-
-### 1. Khởi động backend Docker
-
-Yêu cầu Docker Desktop đang ở trạng thái **Engine running**. Với backend đã chạy sẵn:
-
-```powershell
 docker compose ps
 ```
 
-Service `backend` phải có port tương tự `0.0.0.0:8080->8080/tcp`. Kiểm tra health:
+Kiểm tra backend đã sẵn sàng:
 
 ```powershell
 Invoke-RestMethod http://localhost:8080/actuator/health
 ```
 
-Nếu chưa chạy:
+Địa chỉ truy cập:
 
-```powershell
-docker compose up -d --build
-docker compose ps
-```
+- **Web (Docker):** `http://localhost:3000` (Nginx tự proxy `/api/*` sang backend, không cần cấu hình CORS)
+- **Backend API:** `http://localhost:8080`
+- **SQLite volume:** `medicare-data` (mount tại `/var/lib/medicare`). Chi tiết xem [docker/README.md](docker/README.md).
 
-Web Docker chạy tại `http://localhost:3000`; backend chạy tại
-`http://localhost:8080`. Web Docker proxy `/api/*` vào backend nên người dùng không cần
-cấu hình CORS.
+> Với database đã tồn tại, bootstrap sẽ không ghi đè mật khẩu admin cũ. Không dùng mật khẩu mẫu này cho môi trường production.
 
-### 2. Tạo dữ liệu demo và tài khoản đăng nhập
+### 2. Nạp dữ liệu mẫu tiếng Việt (idempotent)
 
-Chạy từ thư mục gốc repository sau khi backend đã sẵn sàng:
+Sau khi backend ở trạng thái `UP`, chạy script seed một lần từ thư mục gốc repository:
 
 ```powershell
 cd E:\Medicare
@@ -276,56 +76,39 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\seed-dev.ps1 `
   -AdminEmail admin@local.test -AdminPassword Admin@123456
 ```
 
-Script gọi API thật để tạo/reuse các bản ghi trên và cập nhật hồ sơ, cài đặt nhắc lịch và tùy chọn
-thông báo cho patient chính. Nếu database đã có dữ liệu cũ, script giữ nguyên dữ liệu đó và dùng
-các mã cố định/idempotency key để tìm lại bản ghi.
+*(Nếu đã khai báo `MEDICARE_ADMIN_EMAIL` và `MEDICARE_ADMIN_PASSWORD` trong file `.env` local hoặc biến môi trường shell, có thể chạy trực tiếp `.\tools\seed-dev.ps1` mà không cần truyền tham số.)*
 
-Các tài khoản seed dùng để đăng nhập:
+Script gọi API thật của backend để tạo hoặc tái sử dụng dữ liệu kiểm thử tiếng Việt (chạy lại không tạo trùng lặp):
 
-```text
-patient@local.test   / Patient@1234   / patient
-patient2@local.test  / Patient@1234   / patient
-doctor@local.test    / Doctor@12345   / doctor
-admin@local.test     / Admin@123456   / admin
-```
+- **8 chuyên khoa tiếng Việt:** Nội tổng quát, Tim mạch, Nhi khoa, Da liễu, Tai Mũi Họng, Cơ Xương Khớp, Thần kinh, Sản Phụ khoa.
+- **3 cơ sở khám tại Hà Nội:** Phòng khám Đa khoa MediCare Trung tâm, Cơ sở Cầu Giấy, Cơ sở Thanh Xuân.
+- **6 bác sĩ** và **5 bệnh nhân**.
+- **Ca khám 30 phút trong giờ hành chính:** `08:00–11:30` và `13:30–17:00` (múi giờ `Asia/Ho_Chi_Minh`) cho 5 ngày tới (tùy chỉnh qua `-DaysAhead`).
+- **3 lịch hẹn đã đặt sẵn cho `patient@local.test`** (gồm lịch chờ xác nhận và đã xác nhận để kiểm thử hủy/đổi lịch), kèm 1 bệnh án đã hoàn tất, đơn thuốc, lịch tái khám, kế hoạch nhắc uống thuốc và giao dịch đặt cọc VietQR mẫu (1 đã thanh toán, 1 đang chờ thanh toán).
 
-`admin@local.test` được tạo khi bootstrap bằng các biến sau:
+#### Tài khoản kiểm thử sau khi seed
 
-```text
-Email:    admin@local.test
-Password: Admin@123456
-Role:     admin
-```
+| Vai trò | Email | Mật khẩu | Ghi chú |
+| --- | --- | --- | --- |
+| **Admin** | `admin@local.test` | `Admin@123456` | Tạo qua bootstrap |
+| **Bác sĩ chính** | `doctor@local.test` | `Doctor@12345` | Ngoài ra còn 5 bác sĩ: `doctor.timmach`, `doctor.nhi`, `doctor.dalieu`, `doctor.tmh`, `doctor.cxk` (`@local.test`) |
+| **Bệnh nhân chính** | `patient@local.test` | `Patient@1234` | Ngoài ra còn `patient2@local.test` → `patient5@local.test` (cùng mật khẩu) |
 
-Với database đã tồn tại, bootstrap không reset mật khẩu admin. Khi đó phải dùng mật khẩu
-admin đã tạo trước đó hoặc tạo lại database local. Tạo admin mới trên database sạch:
+> Không dùng các user trong `database/seeds/demo.sql` để đăng nhập vì chúng ở trạng thái `disabled` và chỉ phục vụ kiểm thử schema SQLite độc lập.
 
-```powershell
-$env:MEDICARE_BOOTSTRAP_ENABLED='true'
-$env:MEDICARE_ADMIN_EMAIL='admin@local.test'
-$env:MEDICARE_ADMIN_PASSWORD='Admin@123456'
-$env:MEDICARE_ADMIN_NAME='Admin'
-docker compose up -d
-```
+## Chạy và kiểm thử từng thành phần
 
-Truyền credential admin trong cùng terminal để script thực hiện các bước admin/doctor:
+### Backend (JDK 25)
 
 ```powershell
-$env:MEDICARE_ADMIN_EMAIL='admin@local.test'
-$env:MEDICARE_ADMIN_PASSWORD='Admin@123456'
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\seed-dev.ps1
+cd E:\Medicare\backend
+.\mvnw.cmd -B -ntp clean verify
+
+$env:MEDICARE_DB_PATH='E:\Medicare\database\data\backend-local.sqlite'
+java -jar target\medicare-backend-0.1.0-SNAPSHOT.jar
 ```
 
-Không dùng các user trong `database/seeds/demo.sql` hoặc user trong Java HTTP tests để
-đăng nhập; đó là fixture test hoặc user disabled.
-
-### 3. Chạy Web
-
-#### Cách A: Web Docker
-
-Mở `http://localhost:3000`.
-
-#### Cách B: Web development server
+### Web (Vite Dev Server)
 
 ```powershell
 cd E:\Medicare\web
@@ -333,143 +116,85 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Mở `http://localhost:5173`. Vite proxy `/api` về backend `localhost:8080`.
+Mở `http://localhost:5173` (Vite tự proxy `/api` sang `http://localhost:8080`). Để kiểm tra build production: `npm.cmd run build`.
 
-#### Đăng nhập Web
+### Android (Kotlin / Jetpack Compose)
 
-1. Mở trang Login.
-2. Nhập `patient@local.test` và `Patient@1234`.
-3. Bấm **Đăng nhập**.
-4. Kiểm tra tên, email và role hiển thị ở sidebar.
-5. Bấm **Đăng xuất**, sau đó đăng nhập lại để kiểm tra session.
-6. Muốn kiểm tra đăng ký, bấm **Đăng ký ngay**, nhập họ tên, email mới và mật khẩu
-   tối thiểu 12 ký tự.
+1. Mở thư mục `E:\Medicare\android` trong Android Studio (không mở riêng thư mục `app`).
+2. Vào **File → Settings → Build, Execution, Deployment → Gradle** và chọn **JDK 17** hoặc **JDK 21** (ví dụ JDK 21 đi kèm Android Studio; **không dùng JDK 25**).
+3. Khởi chạy Emulator API 35 trong **Device Manager** rồi bấm **Run**.
+   - Android Emulator kết nối backend host tại `http://10.0.2.2:8080`.
+   - Thiết bị thật cần trỏ về địa chỉ LAN của máy chạy backend (ví dụ `http://192.168.1.10:8080`) và mở firewall cổng `8080`.
 
-### 4. Checklist chức năng Web theo role
+Build/cài đặt từ dòng lệnh PowerShell:
 
-#### Patient — tài khoản `patient@local.test`
-
-| Feature | Menu/màn hình | Cách kiểm thử | Kết quả cần thấy |
-| --- | --- | --- | --- |
-| F01 | Đăng nhập/đăng ký | Login, logout, đăng ký email mới | Session backend được tạo/xóa |
-| F05 | Hồ sơ của tôi | Mở **Hồ sơ**, sửa họ tên/ngày sinh/giới tính/số điện thoại/địa chỉ, lưu rồi tải lại | Dữ liệu được PATCH và hiển thị lại |
-| F06 | Tìm bác sĩ | Mở **Tìm bác sĩ**, tìm theo tên/chuyên khoa/cơ sở, làm mới | Danh sách lấy từ `/api/v1/doctors` |
-| F08 | Đặt lịch khám | Mở **Đặt lịch khám**, kiểm tra availability/lịch hẹn trả về | Danh sách lịch của tài khoản; form đặt lịch chi tiết phụ thuộc dữ liệu availability |
-| F10 | Lịch hẹn | Mở **Lịch hẹn**, tìm kiếm và làm mới | Chỉ thấy lịch của patient hiện tại |
-| F14 | Lịch sử khám | Mở **Lịch sử khám** | Danh sách visit từ backend |
-| F15 | Kết quả & đơn thuốc | Mở **Kết quả & đơn thuốc** | Bệnh án và đơn thuốc đã được backend công bố |
-| F17 | Nhắc lịch | Mở **Nhắc lịch** | Các nhắc lịch/tái khám của tài khoản |
-| F18 | Nhắc uống thuốc | Mở **Nhắc uống thuốc** | Kế hoạch nhắc và trạng thái lấy từ backend |
-| F19 | Chỉ số sức khỏe | Mở **Chỉ số sức khỏe** | Danh sách, lọc loại đo, thêm, sửa và ẩn lần đo |
-| F16 | Thông báo | Mở **Thông báo**, bấm **Đánh dấu đã đọc** | `readAt` được cập nhật trên backend |
-
-F19 là workspace có thao tác đầy đủ nhất trên Web. Khi thêm huyết áp, nhập cả tâm thu
-và tâm trương; các loại được hỗ trợ là `weight`, `height`, `heart_rate`,
-`blood_pressure` và `blood_glucose`.
-
-#### Admin — tài khoản `admin@local.test`
-
-Đăng xuất patient rồi đăng nhập admin. Sidebar phải đổi sang workspace quản trị:
-
-| Feature | Menu/màn hình | Cách kiểm thử |
-| --- | --- | --- |
-| F02 | Chuyên khoa | Kiểm tra danh sách 2 chuyên khoa demo, tìm kiếm, làm mới; thử tạo/sửa/xoá nếu cần |
-| F03 | Đội ngũ bác sĩ | Kiểm tra danh sách bác sĩ và trạng thái tài khoản |
-| F04 | Tài khoản bệnh nhân | Kiểm tra danh sách patient, tìm kiếm và trạng thái |
-
-Sau seed, admin thấy clinic, hai specialty, doctor và patient thật trong database. Các thao tác
-quản trị gửi request thật; backend mới là nơi kiểm tra quyền, không chỉ dựa vào việc ẩn nút.
-
-#### Doctor — tài khoản `doctor@local.test`
-
-Đăng xuất admin rồi đăng nhập doctor. Bộ seed đã gán bác sĩ vào clinic và specialty, đồng thời
-tạo sẵn hai ca làm và hai lịch hẹn tương lai:
-
-| Feature | Menu/màn hình | Trạng thái kiểm thử |
-| --- | --- | --- |
-| F07 | Lịch làm việc | Tải ca thật, thử tạo/sửa/huỷ ca; dữ liệu đi qua `/api/v1/doctor/work-shifts` |
-| F09 | Lịch hẹn được phân công | Tải lịch, thử duyệt/từ chối; backend cập nhật trạng thái thật |
-| F11 | Bệnh án | Dùng appointment ID để tạo/cập nhật/hoàn tất bệnh án thật |
-| F12 | Đơn thuốc | Dùng record ID và medication ID để tạo/cập nhật/huỷ đơn thuốc thật |
-| F13 | Chỉ định tái khám | Dùng record ID để tạo lịch tái khám và kiểm tra ở patient |
-
-### 5. Chạy Android
-
-Mở Android Studio và chọn thư mục:
-
-```text
-E:\Medicare\android
-```
-
-Không mở riêng thư mục `app`. Chọn Gradle JDK 17 tại (JDK 21 đi kèm Android Studio
-cũng đã được kiểm tra; không dùng JDK 25 cho Android Gradle Plugin hiện tại):
-
-```text
-File → Settings → Build, Execution, Deployment → Gradle
-```
-
-Tạo/chạy emulator API 35 trong **Tools → Device Manager**, sau đó chọn cấu hình `app`
-và bấm nút **Run**. Android Emulator gọi backend Docker trên máy host qua:
-
-```text
-http://10.0.2.2:8080
-```
-
-Nếu chạy bằng terminal:
-
-```cmd
-cd /d E:\Medicare\android
-call gradlew.bat installDebug
+```powershell
+cd E:\Medicare\android
+$env:JAVA_HOME='C:\Program Files\Android\openjdk\jdk-21.0.8'
+.\gradlew.bat assembleDebug --no-daemon
+# Nếu đã mở Emulator/thiết bị ADB:
+.\gradlew.bat installDebug --no-daemon
 adb shell am start -n com.medicare.android/.MainActivity
 ```
 
-#### Đăng nhập Android
+### Database SQLite & kiểm thử
 
-1. Chờ Gradle Sync hoàn tất.
-2. Bấm **Run** và chọn emulator.
-3. Nhập `patient@local.test` / `Patient@1234`.
-4. Bấm **Đăng nhập**.
-5. Nếu chưa có tài khoản, chuyển sang **Tạo tài khoản patient** và đăng ký email mới.
+```powershell
+cd E:\Medicare
+python -m unittest discover -s database/tests -v
+```
 
-#### Checklist chức năng Android
+Để khởi tạo hoặc kiểm tra bản demo SQLite độc lập (không áp dụng cho file DB đang do Flyway của backend quản lý):
 
-| Nhóm | Vị trí | Cách kiểm thử |
-| --- | --- | --- |
-| F01 | Màn hình đăng nhập | Login, đăng ký patient, đóng/mở app để kiểm tra session mã hóa |
-| Tổng quan | Home | Kiểm tra lời chào, role và các shortcut |
-| F19 | Thanh dưới → **Sức khỏe** | Tải danh sách, bấm **Ghi nhận cân nặng**, nhập kg và ghi chú, lưu rồi kiểm tra dòng mới |
-| F06 | Shortcut **Tìm bác sĩ** | Tải danh sách bác sĩ thật từ backend |
-| F08/F10 | Shortcut/luồng **Đặt lịch**, **Lịch hẹn** | Tải dữ liệu lịch của patient |
-| F14 | Thanh dưới → **Lịch khám** | Tải lịch sử visit |
-| F15 | Shortcut **Kết quả** | Tải bệnh án/đơn thuốc đã công bố |
-| F17/F18 | Thanh dưới → **Nhắc nhở** hoặc shortcut tương ứng | Tải nhắc lịch và nhắc uống thuốc |
-| F16 | Shortcut **Thông báo** | Tải danh sách thông báo |
-| F05 | Thanh dưới → **Hồ sơ** | Tải thông tin profile |
+```powershell
+python database/manage.py init
+python database/manage.py demo
+python database/manage.py check --db database/data/medicare.demo.sqlite
+```
 
-Android hiện là patient client. Các màn hình danh sách gọi API thật và hiển thị trạng
-thái backend; thao tác tạo/sửa/xóa đầy đủ hiện tập trung ở F19 và đăng nhập/profile.
-Android chưa có workspace admin/doctor.
+## Luồng đặt cọc & thanh toán mã QR VietQR (F23)
 
-### 6. Nếu màn hình báo lỗi
+MediCare hỗ trợ đặt cọc lịch khám bằng mã QR chuẩn **VietQR EMVCo** (tự sinh chuỗi EMVCo + checksum CRC-16 CCITT-FALSE tại backend và render ảnh QR trực tiếp trên Web/Android):
 
-- `Connection refused` hoặc `Không thể kết nối backend`: kiểm tra
-  `docker compose ps`, port `8080` và dùng `10.0.2.2:8080` trên emulator.
-- Web không mở được API: thử `http://localhost:8080/actuator/health` và xem log bằng
-  `docker compose logs -f backend`.
-- Android Gradle lỗi Java: chọn JDK 17 hoặc JDK 21, không dùng JDK 25 để chạy Android Gradle Plugin.
-- Dữ liệu rỗng: chạy lại `tools/seed-dev.ps1`; script không xóa dữ liệu cũ.
-- Đăng nhập admin thất bại: database đã bootstrap bằng mật khẩu khác; dùng credential
-  cũ hoặc reset volume bằng `docker compose down -v` rồi bootstrap lại.
+- **Bệnh nhân (Web & Android):**
+  - Ngay sau khi đặt lịch thành công hoặc tại màn hình **Lịch hẹn** / **Đặt cọc**, chọn tạo/xem yêu cầu đặt cọc (`POST /api/v1/me/appointments/{id}/deposit`).
+  - Màn hình hiển thị mã QR quét bằng app ngân hàng, tên ngân hàng, số tài khoản, tên chủ tài khoản, số tiền cọc (VND), mã nội dung chuyển khoản duy nhất và hạn thanh toán.
+  - Hỗ trợ nút **Xác nhận thanh toán (Sandbox)** (`POST /api/v1/me/deposits/{id}/confirm-sandbox`) để kiểm thử trạng thái đã thanh toán ngay trong môi trường dev.
+- **Quản trị viên (Web):**
+  - Tại mục **Đặt cọc & VietQR**, cấu hình tài khoản ngân hàng nhận cọc (`GET/PATCH /api/v1/admin/deposit-settings`: mã BIN, tên ngân hàng, số tài khoản, chủ tài khoản, số tiền cọc mặc định, thời gian hết hạn, bật/tắt sandbox).
+  - Theo dõi danh sách giao dịch (`GET /api/v1/admin/deposits`) và đối soát trạng thái (`PATCH /api/v1/admin/deposits/{id}/status`: xác nhận đã thu `paid`, hoàn tiền `refunded`, hoặc hủy `cancelled`).
 
-### 7. Dừng và reset môi trường local
+## Checklist kiểm thử nhanh theo vai trò
 
-Dừng container nhưng giữ dữ liệu:
+### Web (`http://localhost:3000` hoặc `http://localhost:5173`)
+
+- **Bệnh nhân (`patient@local.test`):** Đăng nhập/đăng ký, cập nhật **Hồ sơ**, **Tìm bác sĩ** theo chuyên khoa tiếng Việt/cơ sở, **Đặt lịch khám** (chọn ngày và khung 30 phút còn trống), **Lịch hẹn** (hủy/đổi lịch/mở mã QR đặt cọc), **Đặt cọc**, **Lịch sử khám**, **Kết quả & đơn thuốc**, **Nhắc lịch**, **Nhắc uống thuốc**, **Chỉ số sức khỏe** (`weight`, `height`, `heart_rate`, `blood_pressure`, `blood_glucose`) và **Thông báo**.
+- **Bác sĩ (`doctor@local.test`):** Quản lý **Lịch làm việc** (tạo/sửa/hủy ca), duyệt/từ chối **Lịch hẹn được phân công**, tạo/cập nhật/hoàn tất **Bệnh án**, kê **Đơn thuốc** và tạo **Chỉ định tái khám**.
+- **Quản trị viên (`admin@local.test`):** CRUD **Chuyên khoa**, quản lý **Đội ngũ bác sĩ** (tạo/sửa/khóa-mở khóa), quản lý **Tài khoản bệnh nhân** (khóa/mở khóa), và cấu hình/đối soát **Đặt cọc & VietQR**.
+
+### Android (`patient@local.test`)
+
+- Đăng nhập/đăng ký và đóng mở lại app để kiểm tra lưu session mã hóa.
+- **Trang chủ**, **Tìm bác sĩ**, **Đặt lịch khám** (chọn bác sĩ → chọn ngày → chọn khung giờ 30 phút → đặt lịch → mở mã QR đặt cọc).
+- **Lịch hẹn** (xem danh sách, hủy/đổi lịch, xem/xác nhận đặt cọc VietQR), **Lịch sử khám & Kết quả/Đơn thuốc**, **Nhắc lịch & Nhắc uống thuốc**, **Chỉ số sức khỏe**, **Thông báo**, **Hồ sơ cá nhân**.
+
+## Bảo mật và phân quyền
+
+- Xác thực bằng **Bearer token** trả về từ `/api/v1/auth/login` (Web lưu tại `sessionStorage`, Android lưu tại `EncryptedSharedPreferences`); mật khẩu băm bằng PBKDF2-HMAC-SHA256 và giới hạn số lần đăng nhập sai (`429 Retry-After`).
+- Phân quyền được backend kiểm soát nghiêm ngặt theo vai trò (`patient`, `doctor`, `admin`); mọi thao tác nhạy cảm đều ghi nhật ký `audit` trong cùng transaction.
+
+## Xử lý sự cố & quản lý Docker
+
+- **Không kết nối được backend (`Connection refused`):** Kiểm tra Docker Desktop đang chạy, xác nhận `docker compose ps` mở cổng `8080` và kiểm tra log qua `docker compose logs -f backend`. Trên Android Emulator luôn dùng `http://10.0.2.2:8080`.
+- **Android Gradle lỗi phiên bản Java:** Đổi Gradle JDK sang **JDK 17** hoặc **JDK 21** (không dùng JDK 25).
+- **Dữ liệu trống hoặc thiếu lịch khám:** Chạy lại `.\tools\seed-dev.ps1`.
+- **Dừng container nhưng giữ dữ liệu SQLite:**
 
 ```powershell
 docker compose down
 ```
 
-Xóa cả database Docker và tạo lại từ đầu — thao tác này có tính destructive:
+- **Xóa toàn bộ database Docker và khởi tạo lại từ đầu (thao tác destructive):**
 
 ```powershell
 docker compose down -v
