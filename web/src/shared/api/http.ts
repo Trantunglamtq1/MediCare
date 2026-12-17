@@ -84,6 +84,8 @@ const errorMessages: Record<string, string> = {
   MIN_LEAD: 'Thời gian đặt lịch chưa đủ sớm.',
   CHANNEL_UNAVAILABLE: 'Kênh thông báo này hiện chưa khả dụng.',
   DEVICE_REQUIRED: 'Cần đăng ký thiết bị trước khi bật thông báo.',
+  ALREADY_PAID: 'Lịch hẹn này đã được đặt cọc thành công trước đó.',
+  DEPOSIT_EXPIRED: 'Mã QR đặt cọc đã hết hạn. Vui lòng tạo mã mới.',
 }
 
 function vietnameseErrorMessage(status: number, code?: string) {

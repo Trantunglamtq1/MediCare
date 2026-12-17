@@ -188,7 +188,7 @@ class DatabaseTests(unittest.TestCase):
     def test_migration_rerun_preserves_data(self):
         manage.migrate(self.db)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 12)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM schema_migrations').fetchone()[0], 13)
 
     def test_identity_and_unit_history_guards(self):
         self.reject('UPDATE doctors SET user_id=3 WHERE id=1')
@@ -216,10 +216,33 @@ class DatabaseTests(unittest.TestCase):
                 manage.seed_demo(db)
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
                 manage.migrate(db)
-                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 12)
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 13)
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM patients').fetchone()[0], 2)
             finally:
                 db.close()
+
+    def test_deposit_constraints_and_append_only_events(self):
+        # Wrong patient for appointment 1 (belongs to patient 1) rejected by composite FK
+        self.reject("""
+            INSERT INTO appointment_deposits(
+                code,appointment_id,patient_id,amount_minor,currency,status,provider,
+                bank_bin,bank_name,account_number,account_holder,transfer_content,qr_payload,
+                request_key,version,expires_at,created_at,updated_at
+            ) VALUES('DEP-BAD',1,2,100000,'VND','pending','vietqr_sandbox','970436','VCB','1029384756','MEDICARE',
+                     'MEDICARE DEP-BAD','000201010212380000000000006304ABCD','req-bad-1',0,1800009000,1800000000,1800000000)
+        """)
+        # Valid deposit + append-only event guard
+        self.db.execute("""
+            INSERT INTO appointment_deposits(
+                id,code,appointment_id,patient_id,amount_minor,currency,status,provider,
+                bank_bin,bank_name,account_number,account_holder,transfer_content,qr_payload,
+                request_key,version,expires_at,created_at,updated_at
+            ) VALUES(1,'DEP-OK',1,1,100000,'VND','pending','vietqr_sandbox','970436','VCB','1029384756','MEDICARE',
+                     'MEDICARE DEP-OK','000201010212380000000000006304ABCD','req-ok-1',0,1800009000,1800000000,1800000000)
+        """)
+        self.db.execute("INSERT INTO deposit_events(id,deposit_id,event_type,actor_user_id,detail,created_at) VALUES(1,1,'created',1,'ok',1800000000)")
+        self.reject("UPDATE deposit_events SET detail='tampered' WHERE id=1")
+        self.reject("DELETE FROM deposit_events WHERE id=1")
 
     def test_unknown_applied_version_rejected(self):
         with tempfile.TemporaryDirectory() as folder:

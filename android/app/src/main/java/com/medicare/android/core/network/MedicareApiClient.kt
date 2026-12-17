@@ -31,6 +31,8 @@ private fun vietnameseErrorMessage(status: Int?, code: String?): String {
         normalized == "MIN_LEAD" -> "Thời gian đặt hoặc đổi lịch chưa đủ sớm theo quy định."
         normalized == "CHANNEL_UNAVAILABLE" -> "Kênh thông báo này hiện chưa sẵn sàng."
         normalized == "DEVICE_REQUIRED" -> "Vui lòng đăng ký thiết bị trước khi bật thông báo đẩy."
+        normalized == "ALREADY_PAID" -> "Lịch hẹn này đã được đặt cọc thành công trước đó."
+        normalized == "DEPOSIT_EXPIRED" -> "Mã QR đặt cọc đã hết hạn. Vui lòng tạo mã QR mới."
         status == 401 -> "Email hoặc mật khẩu không đúng, hoặc phiên đăng nhập đã hết hạn."
         status == 403 -> "Bạn không có quyền thực hiện thao tác này."
         status == 404 -> "Không tìm thấy dữ liệu yêu cầu."
@@ -399,6 +401,43 @@ class MedicareApiClient(private val environment: ApiEnvironment, private val ses
         request("/api/v1/me/devices/$id", "DELETE", null)
     }
 
+    // --- Deposits & VietQR ---
+
+    suspend fun getDepositSettings(): DepositSettingsDto = withContext(Dispatchers.IO) {
+        JSONObject(request("/api/v1/me/deposit-settings", "GET", null)).toDepositSettings()
+    }
+
+    suspend fun createAppointmentDeposit(appointmentId: Long, amountMinor: Long? = null): DepositDto = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            if (amountMinor != null) put("amountMinor", amountMinor)
+        }
+        val raw = requestWithHeaders(
+            "/api/v1/me/appointments/$appointmentId/deposit",
+            "POST",
+            body,
+            mapOf("Idempotency-Key" to "dep-${UUID.randomUUID()}"),
+        )
+        JSONObject(raw).toDeposit()
+    }
+
+    suspend fun listDeposits(status: String? = null): List<DepositDto> = withContext(Dispatchers.IO) {
+        val suffix = if (status.isNullOrBlank()) "" else "&status=${URLEncoder.encode(status, "UTF-8")}"
+        val items = JSONObject(request("/api/v1/me/deposits?page=0&size=50$suffix", "GET", null)).optJSONArray("items") ?: JSONArray()
+        items.mapObjects { it.toDeposit() }
+    }
+
+    suspend fun getDeposit(id: Long): DepositDto = withContext(Dispatchers.IO) {
+        JSONObject(request("/api/v1/me/deposits/$id", "GET", null)).toDeposit()
+    }
+
+    suspend fun confirmDepositSandbox(id: Long, version: Long): DepositDto = withContext(Dispatchers.IO) {
+        JSONObject(request("/api/v1/me/deposits/$id/confirm-sandbox", "POST", JSONObject().put("version", version))).toDeposit()
+    }
+
+    suspend fun cancelDeposit(id: Long, version: Long): DepositDto = withContext(Dispatchers.IO) {
+        JSONObject(request("/api/v1/me/deposits/$id/cancel", "POST", JSONObject().put("version", version))).toDeposit()
+    }
+
     // --- HTTP transport ---
 
     private fun request(path: String, method: String, body: JSONObject?): String =
@@ -667,4 +706,41 @@ private fun JSONObject.toNotificationDevice() = NotificationDeviceDto(
     active = optBoolean("active", true),
     createdAt = optLong("createdAt"),
     lastSeenAt = optLong("lastSeenAt"),
+)
+
+private fun JSONObject.toDepositSettings() = DepositSettingsDto(
+    defaultAmountMinor = optLong("defaultAmountMinor", 100_000L),
+    currency = optString("currency", "VND"),
+    expiryMinutes = optInt("expiryMinutes", 15),
+    bankBin = optString("bankBin"),
+    bankName = optString("bankName"),
+    accountNumber = optString("accountNumber"),
+    accountHolder = optString("accountHolder"),
+    updatedAt = optLong("updatedAt"),
+)
+
+private fun JSONObject.toDeposit() = DepositDto(
+    id = optLong("id"),
+    code = optString("code"),
+    appointmentId = optLong("appointmentId"),
+    appointmentCode = optString("appointmentCode"),
+    patientId = optLong("patientId"),
+    patientName = optString("patientName"),
+    amountMinor = optLong("amountMinor"),
+    currency = optString("currency", "VND"),
+    status = optString("status"),
+    provider = optString("provider"),
+    bankBin = optString("bankBin"),
+    bankName = optString("bankName"),
+    accountNumber = optString("accountNumber"),
+    accountHolder = optString("accountHolder"),
+    transferContent = optString("transferContent"),
+    qrPayload = optString("qrPayload"),
+    providerReference = optNullableString("providerReference"),
+    refundReason = optNullableString("refundReason"),
+    version = optLong("version"),
+    expiresAt = optLong("expiresAt"),
+    paidAt = optNullableLong("paidAt"),
+    refundedAt = optNullableLong("refundedAt"),
+    createdAt = optLong("createdAt"),
 )

@@ -33,10 +33,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.medicare.android.core.designsystem.MedicareColors
+import com.medicare.android.core.network.AppointmentDto
 import com.medicare.android.core.network.AvailabilitySlotDto
 import com.medicare.android.core.network.ClinicDto
+import com.medicare.android.core.network.DepositDto
 import com.medicare.android.core.network.MedicareApiClient
 import com.medicare.android.core.network.PublicDoctorDto
+import com.medicare.android.feature.deposits.CreateDepositDialog
+import com.medicare.android.feature.deposits.DepositQrDialog
 import com.medicare.android.core.ui.EmptyState
 import com.medicare.android.core.ui.LoadingState
 import com.medicare.android.core.ui.MedicareCard
@@ -68,6 +72,8 @@ fun BookingScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var successMessage by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
+    var bookedAppointment by remember { mutableStateOf<AppointmentDto?>(null) }
+    var activeDeposit by remember { mutableStateOf<DepositDto?>(null) }
 
     LaunchedEffect(Unit) {
         loadingDoctors = true
@@ -222,9 +228,9 @@ fun BookingScreen(
                                     error = null
                                     runCatching {
                                         api.bookAppointment(slot.id, slot.startsAt, slot.endsAt, reason)
-                                    }.onSuccess {
-                                        successMessage = "Đặt lịch khám thành công! Lịch hẹn đang chờ bác sĩ xác nhận."
-                                        onBooked()
+                                    }.onSuccess { appt ->
+                                        successMessage = "Đặt lịch khám thành công! Bạn có thể quét mã QR đặt cọc ngay."
+                                        bookedAppointment = appt
                                     }.onFailure {
                                         error = it.message ?: "Không thể đặt lịch khám."
                                         refreshKey++
@@ -242,5 +248,33 @@ fun BookingScreen(
                 }
             }
         }
+    }
+
+    bookedAppointment?.let { appt ->
+        CreateDepositDialog(
+            api = api,
+            appointmentId = appt.id,
+            appointmentCode = appt.code,
+            onDismiss = {
+                bookedAppointment = null
+                onBooked()
+            },
+            onCreated = { dep ->
+                bookedAppointment = null
+                activeDeposit = dep
+            },
+        )
+    }
+
+    activeDeposit?.let { dep ->
+        DepositQrDialog(
+            api = api,
+            initialDeposit = dep,
+            onDismiss = {
+                activeDeposit = null
+                onBooked()
+            },
+            onUpdated = { activeDeposit = it },
+        )
     }
 }

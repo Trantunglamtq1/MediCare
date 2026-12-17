@@ -13,14 +13,24 @@ import {
   type PublicClinic,
   type PublicDoctor,
 } from '../../shared/api/patient'
-import { formatTimeRange, statusLabel } from '../../shared/format'
+import { formatTimeRange, formatVnd, statusLabel } from '../../shared/format'
 import { DetailGrid, Drawer, EmptyCard, ErrorCard, LoadingCard, PageHeader, StatusPill, Toast } from '../../shared/components/UiPrimitives'
+import {
+  getPatientDepositSettings,
+  listPatientDeposits,
+  type DepositOrder,
+  type DepositSettings,
+} from '../../shared/api/deposits'
+import { DepositQrCard } from '../../shared/components/QrCodeCard'
+import { CreateDepositDrawer } from './PatientDepositsPage'
 
 export default function PatientAppointmentsPage({ openBookingByDefault = false }: { openBookingByDefault?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const preselectedDoctorId = searchParams.get('doctorId') ? Number(searchParams.get('doctorId')) : undefined
 
   const [appointments, setAppointments] = useState<PatientAppointment[]>([])
+  const [deposits, setDeposits] = useState<DepositOrder[]>([])
+  const [depositSettings, setDepositSettings] = useState<DepositSettings | null>(null)
   const [doctors, setDoctors] = useState<PublicDoctor[]>([])
   const [clinics, setClinics] = useState<PublicClinic[]>([])
   const [loading, setLoading] = useState(true)
@@ -30,17 +40,23 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
   const [showBooking, setShowBooking] = useState(openBookingByDefault || Boolean(preselectedDoctorId))
   const [detail, setDetail] = useState<PatientAppointment | null>(null)
   const [rescheduleTarget, setRescheduleTarget] = useState<PatientAppointment | null>(null)
+  const [createDepositFor, setCreateDepositFor] = useState<PatientAppointment | null>(null)
+  const [activeDeposit, setActiveDeposit] = useState<DepositOrder | null>(null)
 
   async function load() {
     setLoading(true)
     setError('')
     try {
-      const [appts, docs, cls] = await Promise.all([
+      const [appts, depPage, depCfg, docs, cls] = await Promise.all([
         listPatientAppointments(),
+        listPatientDeposits().catch(() => ({ items: [] })),
+        getPatientDepositSettings().catch(() => null),
         listPublicDoctors().catch(() => ({ items: [] })),
         listPublicClinics().catch(() => ({ items: [] })),
       ])
       setAppointments(appts)
+      setDeposits(depPage.items)
+      setDepositSettings(depCfg)
       setDoctors(docs.items)
       setClinics(cls.items)
     } catch (cause) {
@@ -60,6 +76,16 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
 
   const doctorMap = useMemo(() => new Map(doctors.map((d) => [d.id, d])), [doctors])
   const clinicMap = useMemo(() => new Map(clinics.map((c) => [c.id, c])), [clinics])
+  const depositByAppointment = useMemo(() => {
+    const map = new Map<number, DepositOrder>()
+    deposits.forEach((d) => {
+      const existing = map.get(d.appointmentId)
+      if (!existing || d.status === 'paid' || (d.status === 'pending' && existing.status !== 'paid')) {
+        map.set(d.appointmentId, d)
+      }
+    })
+    return map
+  }, [deposits])
 
   const filtered = appointments.filter((item) => !statusFilter || item.status.toLowerCase() === statusFilter)
 
@@ -98,11 +124,12 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
             setShowBooking(false)
             if (preselectedDoctorId) setSearchParams({})
           }}
-          onBooked={async () => {
+          onBooked={async (createdAppt) => {
             setShowBooking(false)
             if (preselectedDoctorId) setSearchParams({})
-            setToast('Đặt lịch khám thành công! Lịch hẹn đang chờ bác sĩ xác nhận.')
+            setToast('Đặt lịch khám thành công! Bạn có thể quét mã VietQR đặt cọc ngay.')
             await load()
+            setCreateDepositFor(createdAppt)
           }}
         />
       )}
@@ -155,6 +182,7 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
                   <th>Bác sĩ</th>
                   <th>Cơ sở</th>
                   <th>Lý do</th>
+                  <th>Đặt cọc</th>
                   <th>Trạng thái</th>
                   <th><span className="sr-only">Thao tác</span></th>
                 </tr>
@@ -162,6 +190,7 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
               <tbody>
                 {filtered.map((appt) => {
                   const canModify = ['booked', 'pending', 'pending_confirmation', 'requested', 'confirmed'].includes(appt.status.toLowerCase())
+                  const dep = depositByAppointment.get(appt.id)
                   return (
                     <tr key={appt.id}>
                       <td><strong>{appt.code}</strong></td>
@@ -169,10 +198,28 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
                       <td>{doctorMap.get(appt.doctorId)?.fullName ?? `Bác sĩ #${appt.doctorId}`}</td>
                       <td>{clinicMap.get(appt.clinicId)?.name ?? `Cơ sở #${appt.clinicId}`}</td>
                       <td className="note-cell">{appt.reason || '—'}</td>
+                      <td>
+                        {dep ? (
+                          <div>
+                            <strong>{formatVnd(dep.amountMinor)}</strong>
+                            <div className="sub-cell"><StatusPill status={dep.status} /></div>
+                          </div>
+                        ) : (
+                          <span className="sub-cell">Chưa đặt cọc</span>
+                        )}
+                      </td>
                       <td><StatusPill status={appt.status} /></td>
                       <td>
                         <div className="row-actions">
                           <button className="link-button" onClick={() => setDetail(appt)}>Chi tiết</button>
+                          {canModify && (!dep || ['expired', 'cancelled', 'refunded'].includes(dep.status)) && (
+                            <button className="link-button" onClick={() => setCreateDepositFor(appt)}>Đặt cọc QR</button>
+                          )}
+                          {dep && ['pending', 'paid'].includes(dep.status) && (
+                            <button className="link-button" onClick={() => setActiveDeposit(dep)}>
+                              {dep.status === 'pending' ? 'Mở mã QR' : 'Biên lai'}
+                            </button>
+                          )}
                           {canModify && (
                             <>
                               <button className="link-button" onClick={() => setRescheduleTarget(appt)}>Đổi lịch</button>
@@ -217,6 +264,35 @@ export default function PatientAppointmentsPage({ openBookingByDefault = false }
           }}
         />
       )}
+
+      {createDepositFor && (
+        <CreateDepositDrawer
+          appointments={appointments.filter((a) => ['booked', 'confirmed'].includes(a.status.toLowerCase()))}
+          initialAppointmentId={createDepositFor.id}
+          defaultAmount={depositSettings?.defaultAmountMinor ?? 100000}
+          expiryMinutes={depositSettings?.expiryMinutes ?? 15}
+          onClose={() => setCreateDepositFor(null)}
+          onCreated={async (created) => {
+            setCreateDepositFor(null)
+            setActiveDeposit(created)
+            setToast('Đã tạo mã VietQR đặt cọc.')
+            await load()
+          }}
+        />
+      )}
+
+      {activeDeposit && (
+        <Drawer eyebrow="MÃ VIETQR ĐẶT CỌC" title={activeDeposit.code} onClose={() => setActiveDeposit(null)}>
+          <DepositQrCard
+            deposit={activeDeposit}
+            onUpdated={(updated) => {
+              setActiveDeposit(updated)
+              setToast(updated.status === 'paid' ? 'Thanh toán đặt cọc thành công!' : 'Đã cập nhật đặt cọc.')
+              void load()
+            }}
+          />
+        </Drawer>
+      )}
     </div>
   )
 }
@@ -232,7 +308,7 @@ function BookingPanel({
   clinics: Map<number, PublicClinic>
   initialDoctorId?: number
   onClose: () => void
-  onBooked: () => Promise<void>
+  onBooked: (created: PatientAppointment) => Promise<void>
 }) {
   const [doctorId, setDoctorId] = useState<string>(initialDoctorId ? String(initialDoctorId) : '')
   const [slots, setSlots] = useState<AvailabilitySlot[]>([])
@@ -290,13 +366,13 @@ function BookingPanel({
     setSubmitting(true)
     setError('')
     try {
-      await bookAppointment({
+      const created = await bookAppointment({
         shiftId: selectedSlot.id,
         startsAt: selectedSlot.startsAt,
         endsAt: selectedSlot.endsAt,
         reason,
       })
-      await onBooked()
+      await onBooked(created)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Không thể đặt lịch khám.')
     } finally {

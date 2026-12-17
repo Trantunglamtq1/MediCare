@@ -43,7 +43,11 @@ object MedicareFormatters {
     }
 
     fun statusLabel(status: String?): String = when (status?.lowercase()) {
-        "booked", "pending", "pending_confirmation", "requested" -> "Chờ xác nhận"
+        "booked", "pending_confirmation", "requested" -> "Chờ xác nhận"
+        "pending" -> "Chờ thanh toán"
+        "paid" -> "Đã thanh toán"
+        "expired" -> "Hết hạn"
+        "refunded" -> "Đã hoàn cọc"
         "confirmed" -> "Đã xác nhận"
         "checked_in" -> "Đã tiếp đón"
         "completed", "done" -> "Hoàn tất"
@@ -69,13 +73,18 @@ object MedicareFormatters {
     }
 
     fun isPositiveStatus(status: String?): Boolean = when (status?.lowercase()) {
-        "confirmed", "checked_in", "completed", "done", "active", "taken", "sent", "read" -> true
+        "confirmed", "checked_in", "completed", "done", "active", "taken", "sent", "read", "paid" -> true
         else -> false
     }
 
     fun isNegativeStatus(status: String?): Boolean = when (status?.lowercase()) {
-        "cancelled", "canceled", "rejected", "no_show", "stopped", "disabled", "locked", "failed", "skipped" -> true
+        "cancelled", "canceled", "rejected", "no_show", "stopped", "disabled", "locked", "failed", "skipped", "expired" -> true
         else -> false
+    }
+
+    fun formatVnd(amountMinor: Long): String {
+        val formatter = java.text.NumberFormat.getInstance(vnLocale)
+        return "${formatter.format(amountMinor)} ₫"
     }
 
     fun reminderSourceLabel(sourceType: String?): String = when (sourceType?.lowercase()) {

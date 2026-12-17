@@ -219,3 +219,40 @@ data class NotificationDeviceDto(
     val createdAt: Long,
     val lastSeenAt: Long,
 )
+
+data class DepositSettingsDto(
+    val defaultAmountMinor: Long,
+    val currency: String,
+    val expiryMinutes: Int,
+    val bankBin: String,
+    val bankName: String,
+    val accountNumber: String,
+    val accountHolder: String,
+    val updatedAt: Long,
+)
+
+data class DepositDto(
+    val id: Long,
+    val code: String,
+    val appointmentId: Long,
+    val appointmentCode: String,
+    val patientId: Long,
+    val patientName: String,
+    val amountMinor: Long,
+    val currency: String,
+    val status: String,
+    val provider: String,
+    val bankBin: String,
+    val bankName: String,
+    val accountNumber: String,
+    val accountHolder: String,
+    val transferContent: String,
+    val qrPayload: String,
+    val providerReference: String?,
+    val refundReason: String?,
+    val version: Long,
+    val expiresAt: Long,
+    val paidAt: Long?,
+    val refundedAt: Long?,
+    val createdAt: Long,
+)

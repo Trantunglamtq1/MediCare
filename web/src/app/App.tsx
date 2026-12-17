@@ -11,6 +11,7 @@ import PatientResultsPage from '../features/patient/PatientResultsPage'
 import PatientRemindersPage from '../features/patient/PatientRemindersPage'
 import PatientMedicationRemindersPage from '../features/patient/PatientMedicationRemindersPage'
 import PatientNotificationsPage from '../features/patient/PatientNotificationsPage'
+import PatientDepositsPage from '../features/patient/PatientDepositsPage'
 import DoctorSchedulePage from '../features/doctor/DoctorSchedulePage'
 import DoctorAppointmentsPage from '../features/doctor/DoctorAppointmentsPage'
 import DoctorMedicalRecordsPage from '../features/doctor/DoctorMedicalRecordsPage'
@@ -20,6 +21,7 @@ import AdminSpecialtiesPage from '../features/admin/AdminSpecialtiesPage'
 import AdminDoctorsPage from '../features/admin/AdminDoctorsPage'
 import AdminPatientsPage from '../features/admin/AdminPatientsPage'
 import AdminCatalogPage from '../features/admin/AdminCatalogPage'
+import AdminDepositsPage from '../features/admin/AdminDepositsPage'
 import { clearSession, getSession, onUnauthorized, type ClientSession } from '../shared/api/http'
 import { logout } from '../shared/api/auth'
 import { initials } from '../shared/format'
@@ -36,6 +38,7 @@ const roleNavigation: Record<ClientRole, { to: string; label: string; icon: stri
     { to: '/doctor-search', label: 'Tìm bác sĩ', icon: '⌕' },
     { to: '/booking', label: 'Đặt lịch khám', icon: '+' },
     { to: '/appointments', label: 'Lịch hẹn', icon: '◷' },
+    { to: '/deposits', label: 'Đặt cọc & QR', icon: '▤' },
     { to: '/visits', label: 'Lịch sử khám', icon: '▣' },
     { to: '/results', label: 'Kết quả & đơn thuốc', icon: '◫' },
     { to: '/reminders', label: 'Nhắc lịch khám', icon: '◌' },
@@ -56,6 +59,7 @@ const roleNavigation: Record<ClientRole, { to: string; label: string; icon: stri
     { to: '/specialties', label: 'Chuyên khoa', icon: '✦' },
     { to: '/doctors', label: 'Đội ngũ bác sĩ', icon: '♧' },
     { to: '/patients', label: 'Tài khoản bệnh nhân', icon: '◎' },
+    { to: '/admin-deposits', label: 'Đặt cọc & QR', icon: '▤' },
     { to: '/catalog', label: 'Cơ sở & Danh mục thuốc', icon: '▣' },
   ],
 }
@@ -216,6 +220,7 @@ function AppShell({ session }: { session: ClientSession }) {
           <Route path="/doctor-search" element={guard('patient', <DoctorDiscoveryPage />)} />
           <Route path="/booking" element={guard('patient', <PatientAppointmentsPage openBookingByDefault />)} />
           <Route path="/appointments" element={guard('patient', <PatientAppointmentsPage />)} />
+          <Route path="/deposits" element={guard('patient', <PatientDepositsPage />)} />
           <Route path="/visits" element={guard('patient', <PatientVisitsPage />)} />
           <Route path="/results" element={guard('patient', <PatientResultsPage />)} />
           <Route path="/reminders" element={guard('patient', <PatientRemindersPage />)} />
@@ -234,6 +239,7 @@ function AppShell({ session }: { session: ClientSession }) {
           <Route path="/specialties" element={guard('admin', <AdminSpecialtiesPage />)} />
           <Route path="/doctors" element={guard('admin', <AdminDoctorsPage />)} />
           <Route path="/patients" element={guard('admin', <AdminPatientsPage />)} />
+          <Route path="/admin-deposits" element={guard('admin', <AdminDepositsPage />)} />
           <Route path="/catalog" element={guard('admin', <AdminCatalogPage />)} />
 
           <Route path="*" element={<Navigate to="/" replace />} />

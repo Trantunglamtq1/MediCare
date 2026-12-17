@@ -402,6 +402,17 @@ if ($apptP1Main) {
     }
 }
 
+# 9. Seed sample deposit QR transactions (1 paid deposit for apptP1Main, 1 pending VietQR for apptP1CancelTest1)
+if ($apptP1Main) {
+    $depPaid = Invoke-Api "/api/v1/me/appointments/$($apptP1Main.id)/deposit" 'Post' (@{ Authorization = $p1.Headers.Authorization; 'Idempotency-Key' = "seed-dep-paid-$($apptP1Main.id)" }) @{ amountMinor = 100000 } -Optional
+    if ($depPaid -and $depPaid.status -eq 'pending') {
+        Invoke-Api "/api/v1/me/deposits/$($depPaid.id)/confirm-sandbox" 'Post' $p1.Headers @{ version = [int64]$depPaid.version } -Optional | Out-Null
+    }
+}
+if ($apptP1CancelTest1) {
+    Invoke-Api "/api/v1/me/appointments/$($apptP1CancelTest1.id)/deposit" 'Post' (@{ Authorization = $p1.Headers.Authorization; 'Idempotency-Key' = "seed-dep-pending-$($apptP1CancelTest1.id)" }) @{ amountMinor = 150000 } -Optional | Out-Null
+}
+
 Write-Host ''
 Write-Host 'Hoàn tất nạp dữ liệu tiếng Việt phong phú vào MediCare!' -ForegroundColor Green
 Write-Host "  Chuyên khoa (8): Nội tổng quát, Tim mạch, Nhi khoa, Da liễu, Tai Mũi Họng, Cơ Xương Khớp, Thần kinh, Sản Phụ khoa"

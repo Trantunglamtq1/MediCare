@@ -66,10 +66,17 @@ export function sexLabel(sex?: string | null): string {
 export function statusLabel(status?: string | null): string {
   switch ((status ?? '').toLowerCase()) {
     case 'booked':
-    case 'pending':
     case 'pending_confirmation':
     case 'requested':
       return 'Chờ xác nhận'
+    case 'pending':
+      return 'Chờ thanh toán'
+    case 'paid':
+      return 'Đã thanh toán'
+    case 'expired':
+      return 'Hết hạn'
+    case 'refunded':
+      return 'Đã hoàn cọc'
     case 'confirmed':
       return 'Đã xác nhận'
     case 'checked_in':
@@ -122,9 +129,14 @@ export function statusLabel(status?: string | null): string {
 
 export function statusTone(status?: string | null): 'good' | 'danger' | 'pending' {
   const normalized = (status ?? '').toLowerCase()
-  if (['confirmed', 'checked_in', 'completed', 'done', 'active', 'taken', 'sent', 'read', 'open'].includes(normalized)) return 'good'
-  if (['cancelled', 'canceled', 'rejected', 'no_show', 'stopped', 'disabled', 'locked', 'failed', 'skipped'].includes(normalized)) return 'danger'
+  if (['confirmed', 'checked_in', 'completed', 'done', 'active', 'taken', 'sent', 'read', 'open', 'paid'].includes(normalized)) return 'good'
+  if (['cancelled', 'canceled', 'rejected', 'no_show', 'stopped', 'disabled', 'locked', 'failed', 'skipped', 'expired'].includes(normalized)) return 'danger'
   return 'pending'
+}
+
+export function formatVnd(amountMinor?: number | null): string {
+  if (amountMinor === null || amountMinor === undefined) return '—'
+  return `${new Intl.NumberFormat('vi-VN').format(amountMinor)} ₫`
 }
 
 export function routeLabel(route?: string | null): string {

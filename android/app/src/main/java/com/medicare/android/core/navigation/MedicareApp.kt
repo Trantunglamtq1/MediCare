@@ -40,6 +40,7 @@ import com.medicare.android.feature.appointments.AppointmentsScreen
 import com.medicare.android.feature.auth.AuthScreen
 import com.medicare.android.feature.auth.NonPatientRoleScreen
 import com.medicare.android.feature.booking.BookingScreen
+import com.medicare.android.feature.deposits.DepositsScreen
 import com.medicare.android.feature.discovery.DoctorDiscoveryScreen
 import com.medicare.android.feature.healthmetrics.HealthMetricsScreen
 import com.medicare.android.feature.home.HomeScreen
@@ -158,6 +159,7 @@ fun MedicareApp() {
                     onResults = { navController.navigate("results") },
                     onReminders = { navController.navigate("reminders") },
                     onNotifications = { navController.navigate("notifications") },
+                    onDeposits = { navController.navigate("deposits") },
                 )
             }
             composable("health") {
@@ -182,6 +184,7 @@ fun MedicareApp() {
                     onOpenNotifications = { navController.navigate("notifications") },
                     onOpenResults = { navController.navigate("results") },
                     onOpenVisits = { navController.navigate("visits") },
+                    onOpenDeposits = { navController.navigate("deposits") },
                     onLogout = {
                         sessions.clear()
                         identity = null
@@ -233,6 +236,12 @@ fun MedicareApp() {
             }
             composable("notifications") {
                 NotificationsScreen(
+                    api = api,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable("deposits") {
+                DepositsScreen(
                     api = api,
                     onBack = { navController.popBackStack() },
                 )

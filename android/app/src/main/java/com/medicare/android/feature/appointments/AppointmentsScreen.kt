@@ -37,8 +37,11 @@ import com.medicare.android.core.designsystem.MedicareColors
 import com.medicare.android.core.network.AppointmentDto
 import com.medicare.android.core.network.AvailabilitySlotDto
 import com.medicare.android.core.network.ClinicDto
+import com.medicare.android.core.network.DepositDto
 import com.medicare.android.core.network.MedicareApiClient
 import com.medicare.android.core.network.PublicDoctorDto
+import com.medicare.android.feature.deposits.CreateDepositDialog
+import com.medicare.android.feature.deposits.DepositQrDialog
 import com.medicare.android.core.ui.EmptyState
 import com.medicare.android.core.ui.ErrorState
 import com.medicare.android.core.ui.InfoRow
@@ -60,6 +63,7 @@ fun AppointmentsScreen(
 ) {
     val scope = rememberCoroutineScope()
     var appointments by remember { mutableStateOf<List<AppointmentDto>>(emptyList()) }
+    var depositsByAppointment by remember { mutableStateOf<Map<Long, DepositDto>>(emptyMap()) }
     var doctorMap by remember { mutableStateOf<Map<Long, PublicDoctorDto>>(emptyMap()) }
     var clinicMap by remember { mutableStateOf<Map<Long, ClinicDto>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
@@ -70,6 +74,8 @@ fun AppointmentsScreen(
     var cancelTarget by remember { mutableStateOf<AppointmentDto?>(null) }
     var rescheduleTarget by remember { mutableStateOf<AppointmentDto?>(null) }
     var detailTarget by remember { mutableStateOf<AppointmentDto?>(null) }
+    var createDepositFor by remember { mutableStateOf<AppointmentDto?>(null) }
+    var qrDepositTarget by remember { mutableStateOf<DepositDto?>(null) }
 
     LaunchedEffect(refreshKey) {
         loading = true
@@ -77,9 +83,15 @@ fun AppointmentsScreen(
         runCatching {
             coroutineScope {
                 val a = async { api.listAppointments() }
+                val dep = async { runCatching { api.listDeposits() }.getOrDefault(emptyList()) }
                 val d = async { runCatching { api.searchDoctors() }.getOrDefault(emptyList()) }
                 val c = async { runCatching { api.listClinics() }.getOrDefault(emptyList()) }
                 appointments = a.await()
+                depositsByAppointment = dep.await().groupBy { it.appointmentId }.mapValues { (_, list) ->
+                    list.firstOrNull { it.status == "paid" }
+                        ?: list.firstOrNull { it.status == "pending" }
+                        ?: list.first()
+                }
                 doctorMap = d.await().associateBy { it.id }
                 clinicMap = c.await().associateBy { it.id }
             }
@@ -133,6 +145,7 @@ fun AppointmentsScreen(
                     val doctorName = doctorMap[appt.doctorId]?.fullName ?: "Bác sĩ phụ trách"
                     val clinicName = clinicMap[appt.clinicId]?.name ?: "Cơ sở MediCare"
                     val canModify = appt.status.lowercase() in setOf("booked", "pending", "pending_confirmation", "requested", "confirmed")
+                    val deposit = depositsByAppointment[appt.id]
                     MedicareCard(onClick = { detailTarget = appt }) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(appt.code, style = MaterialTheme.typography.labelMedium, color = MedicareColors.Muted)
@@ -148,12 +161,41 @@ fun AppointmentsScreen(
                             color = MedicareColors.PrimaryDark,
                             fontWeight = FontWeight.Medium,
                         )
+                        if (deposit != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Đặt cọc: ${MedicareFormatters.formatVnd(deposit.amountMinor)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MedicareColors.DeepInk,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                StatusPill(deposit.status)
+                            }
+                        }
                         if (!appt.reason.isNullOrBlank()) {
                             Spacer(Modifier.height(4.dp))
                             Text("Lý do: ${appt.reason}", style = MaterialTheme.typography.bodySmall, color = MedicareColors.Muted)
                         }
                         if (canModify) {
                             Spacer(Modifier.height(12.dp))
+                            if (deposit == null || deposit.status in setOf("expired", "cancelled", "refunded")) {
+                                Button(
+                                    onClick = { createDepositFor = appt },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MedicareColors.Primary),
+                                ) {
+                                    Text("Đặt cọc qua mã QR")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { qrDepositTarget = deposit },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(if (deposit.status == "pending") "Mở mã VietQR thanh toán" else "Xem biên lai đặt cọc")
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { rescheduleTarget = appt }, modifier = Modifier.weight(1f)) {
                                     Text("Đổi lịch")
@@ -226,6 +268,32 @@ fun AppointmentsScreen(
                 rescheduleTarget = null
                 banner = "Đã cập nhật khung giờ lịch hẹn mới."
                 actionError = null
+                refreshKey++
+            },
+        )
+    }
+
+    createDepositFor?.let { appt ->
+        CreateDepositDialog(
+            api = api,
+            appointmentId = appt.id,
+            appointmentCode = appt.code,
+            onDismiss = { createDepositFor = null },
+            onCreated = { dep ->
+                createDepositFor = null
+                qrDepositTarget = dep
+                refreshKey++
+            },
+        )
+    }
+
+    qrDepositTarget?.let { dep ->
+        DepositQrDialog(
+            api = api,
+            initialDeposit = dep,
+            onDismiss = { qrDepositTarget = null },
+            onUpdated = {
+                qrDepositTarget = it
                 refreshKey++
             },
         )

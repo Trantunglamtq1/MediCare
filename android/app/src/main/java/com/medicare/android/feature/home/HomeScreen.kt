@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +69,7 @@ fun HomeScreen(
     onResults: () -> Unit,
     onReminders: () -> Unit,
     onNotifications: () -> Unit,
+    onDeposits: () -> Unit,
 ) {
     var nextAppointment by remember { mutableStateOf<AppointmentDto?>(null) }
     var latestMetric by remember { mutableStateOf<HealthMetricDto?>(null) }
@@ -209,7 +211,11 @@ fun HomeScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(Icons.Outlined.MonitorHeart, "Chỉ số sức khỏe", "5 loại chỉ số cá nhân", onHealthClick)
+                    QuickTile(Icons.Outlined.QrCode2, "Đặt cọc & QR", "Quét VietQR & biên lai", onDeposits)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(Icons.Outlined.Medication, "Nhắc lịch & thuốc", "Nhắc khám và uống thuốc", onReminders)
+                    QuickTile(Icons.Outlined.Notifications, "Thông báo", "Cập nhật & thiết bị nhận", onNotifications)
                 }
             }
         }

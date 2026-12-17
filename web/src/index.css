@@ -81,3 +81,15 @@ nav { margin-top: 27px; }.nav-label { display: block; color: #a2afab; font-size:
 .mobile-nav-drawer { width: min(290px, 85vw); padding: 24px 16px; display: flex; flex-direction: column; }
 @media (max-width: 900px) { .two-col-grid, .settings-grid { grid-template-columns: 1fr; } .detail-grid { grid-template-columns: 1fr; } }
 @media (max-width: 650px) { .doctor-card-actions { width: 100%; margin-left: 0; } .doctor-card-actions .button { flex: 1; justify-content: center; margin-left: 0; } }
+
+.qr-payment-box { display: flex; flex-direction: column; gap: 16px; }
+.qr-payment-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-radius: 12px; background: var(--mint); }
+.qr-payment-header strong { font-size: 22px; color: var(--dark-teal); }
+.qr-canvas-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdfc; text-align: center; }
+.qr-canvas-wrap small { color: var(--muted); font-size: 11px; max-width: 300px; line-height: 1.5; }
+.qr-image { width: 220px; height: 220px; border-radius: 12px; border: 1px solid var(--line); background: #fff; padding: 6px; }
+.qr-countdown { display: inline-block; padding: 5px 12px; border-radius: 99px; background: #e6f4ed; color: var(--dark-teal); font-size: 11px; font-weight: 700; }
+.qr-countdown.expired { background: #fdecea; color: #9c3b2f; }
+.qr-paid-banner { padding: 14px 16px; border-radius: 12px; background: #e6f4ed; color: var(--dark-teal); display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.qr-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.qr-actions .button { justify-content: center; }

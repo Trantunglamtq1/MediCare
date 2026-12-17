@@ -58,6 +58,7 @@ fun ProfileScreen(
     onOpenNotifications: () -> Unit,
     onOpenResults: () -> Unit,
     onOpenVisits: () -> Unit,
+    onOpenDeposits: () -> Unit,
     onLogout: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -143,6 +144,10 @@ fun ProfileScreen(
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(onClick = onOpenVisits, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
                                 Text("Lịch sử khám bệnh")
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = onOpenDeposits, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                                Text("Đặt cọc & thanh toán QR")
                             }
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(onClick = onOpenNotifications, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
